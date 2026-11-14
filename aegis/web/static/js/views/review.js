@@ -38,7 +38,7 @@ export function unmount() {
 
 export async function render(container, ctx) {
   unmount();
-  ensureStylesheet('/static/css/views/review.css');
+  ensureStylesheet('/css/views/review.css');
   const state = {
     date: todayIso(),
     review: null,
@@ -56,7 +56,7 @@ export async function render(container, ctx) {
 
   async function load() {
     try {
-      state.review = await ctx.api('/api/review?date=' + encodeURIComponent(state.date));
+      state.review = await ctx.api.get('/api/review?date=' + encodeURIComponent(state.date));
       const ids = new Set(open().map((s) => s.signal_id));
       for (const id of [...state.selected]) if (!ids.has(id)) state.selected.delete(id);
       for (const id of [...state.editing.keys()]) if (!ids.has(id)) state.editing.delete(id);
@@ -80,7 +80,7 @@ export async function render(container, ctx) {
     await load();
   }
 
-  const post = (path, body) => ctx.api(path, { method: 'POST', body });
+  const post = (path, body) => ctx.api.post(path, body);
 
   function accept(s) {
     const edit = state.editing.get(s.signal_id);
