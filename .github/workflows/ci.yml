@@ -1,0 +1,96 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: aegis
+          POSTGRES_PASSWORD: aegis
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aegis"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Check for Python package
+        id: pkg
+        shell: bash
+        run: |
+          if [ -f requirements-dev.txt ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "No Python package yet; skipping"
+          fi
+
+      # The pip cache needs a requirements file to key on, so it is only
+      # enabled once requirements-dev.txt exists.
+      - name: Set up Python 3.13 (with pip cache)
+        if: steps.pkg.outputs.present == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: Set up Python 3.13 (no pip cache)
+        if: steps.pkg.outputs.present != 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        shell: bash
+        run: |
+          if [ "${{ steps.pkg.outputs.present }}" != "true" ]; then
+            echo "No Python package yet; skipping"
+            exit 0
+          fi
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Ruff
+        shell: bash
+        run: |
+          if [ "${{ steps.pkg.outputs.present }}" != "true" ]; then
+            echo "No Python package yet; skipping"
+            exit 0
+          fi
+          ruff check .
+
+      - name: Mypy
+        shell: bash
+        run: |
+          if [ "${{ steps.pkg.outputs.present }}" != "true" ]; then
+            echo "No Python package yet; skipping"
+            exit 0
+          fi
+          mypy aegis
+
+      - name: Pytest
+        shell: bash
+        env:
+          AEGIS_TEST_DATABASE_URL: postgresql+psycopg://aegis:aegis@localhost:5432/postgres
+          AEGIS_EDITION: demo
+        run: |
+          if [ "${{ steps.pkg.outputs.present }}" != "true" ]; then
+            echo "No Python package yet; skipping"
+            exit 0
+          fi
+          python -m pytest -q
