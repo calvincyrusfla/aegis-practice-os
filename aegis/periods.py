@@ -27,7 +27,9 @@ def period_bounds(year: int, month: int) -> tuple[date, date]:
 def _find(session: Session, firm_id: UUID, year: int, month: int) -> AccountingPeriod | None:
     start, _ = period_bounds(year, month)
     return session.execute(
-        select(AccountingPeriod).where(AccountingPeriod.firm_id == firm_id, AccountingPeriod.period_start == start)
+        select(AccountingPeriod).where(
+            AccountingPeriod.firm_id == firm_id, AccountingPeriod.period_start == start
+        )
     ).scalar_one_or_none()
 
 

@@ -23,7 +23,7 @@ from aegis.auth.permissions import (
     user_role_keys,
     visible_matters_clause,
 )
-from aegis.errors import AegisError, PermissionDenied, PeriodLocked, from_db_message
+from aegis.errors import AegisError, PeriodLocked, PermissionDenied, from_db_message
 from aegis.models.matters import Matter
 from aegis.models.platform import ROLE_KEY
 from aegis.tenancy import firm_session
