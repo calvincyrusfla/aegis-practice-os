@@ -343,7 +343,7 @@ def test_release_day_releases_all_of_the_days_drafts(
     body = response.json()
     assert len(body["released"]) == 2
     assert body["blocked"] == []
-    assert sorted(e["amount"] for e in body["released"]) == ["30.00", "150.00"]
+    assert sorted(Decimal(e["amount"]) for e in body["released"]) == [Decimal("30.00"), Decimal("150.00")]
 
 
 @pytest.mark.db
