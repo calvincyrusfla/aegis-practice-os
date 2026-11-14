@@ -1,0 +1,121 @@
+.my-day__head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.my-day__head h1 {
+  margin: 0;
+}
+
+.my-day__tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-4);
+  margin: var(--space-4) 0;
+}
+
+.my-day__tiles .card + .card {
+  margin-top: 0;
+}
+
+.my-day__big {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--font-size-large);
+  font-weight: 600;
+}
+
+.my-day__num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.my-day__meter {
+  height: 8px;
+  margin: var(--space-2) 0;
+  background: var(--color-well);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.my-day__meter-fill {
+  height: 100%;
+  background: var(--color-gold-fill);
+}
+
+.my-day__split {
+  display: flex;
+  gap: var(--space-4);
+  margin-bottom: var(--space-2);
+}
+
+.my-day__warning {
+  border-color: var(--color-critical);
+  border-left-width: 4px;
+}
+
+.my-day__warning .pill {
+  margin-right: var(--space-2);
+}
+
+.my-day__timer {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.my-day__bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.my-day__bar {
+  display: grid;
+  grid-template-columns: 72px 1fr 64px;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--row-height);
+}
+
+.my-day__bar-track {
+  background: var(--color-well);
+  border-radius: var(--radius);
+  height: 12px;
+}
+
+.my-day__bar-fill {
+  height: 100%;
+  background: var(--color-gold-fill);
+  border-radius: var(--radius);
+}
+
+.my-day__bar-value {
+  text-align: right;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.my-day__matters {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.my-day__matters li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--row-height);
+  padding: var(--space-1) 0;
+  border-bottom: var(--hairline) solid var(--color-line);
+}
+
+.my-day__button:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: 2px;
+}
