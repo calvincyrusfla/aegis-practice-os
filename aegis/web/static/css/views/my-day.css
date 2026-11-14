@@ -75,10 +75,14 @@
 
 .my-day__bar {
   display: grid;
-  grid-template-columns: 72px 1fr 64px;
+  grid-template-columns: 96px 1fr 64px;
   align-items: center;
   gap: var(--space-2);
   height: var(--row-height);
+}
+
+.my-day__bar > span:first-child {
+  white-space: nowrap;
 }
 
 .my-day__bar-track {

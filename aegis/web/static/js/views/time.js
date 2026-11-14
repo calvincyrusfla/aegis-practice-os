@@ -491,7 +491,7 @@ function entryRow(entry) {
     cell('task_code', entry.task_code ?? ''),
     cell('activity_code', entry.activity_code ?? ''),
     h('td', {}, h('span', { class: 'pill pill--' + String(entry.status).toLowerCase() }, STATUS_LABEL[entry.status] ?? entry.status)),
-    h('td', { class: 'num' }, amount),
+    h('td', { class: 'num' }, entry.is_billable === false ? h('span', { class: 'muted' }, 'Non-billable') : amount),
     h('td', {}, ...flagChips(entry.guideline_flags)),
   );
 }
@@ -626,11 +626,13 @@ function draw() {
     : null;
 
   host.replaceChildren(
-    h('div', { class: 'time-head' }, h('h1', {}, 'Week of ' + formatDate(state.start, 'long')), nav),
-    totalsStrip(days, groups),
-    toolbar,
-    empty,
-    table,
+    ...[
+      h('div', { class: 'time-head' }, h('h1', {}, 'Week of ' + formatDate(state.start, 'long')), nav),
+      totalsStrip(days, groups),
+      toolbar,
+      empty,
+      table,
+    ].filter(Boolean),
   );
 
   if (keep) {
