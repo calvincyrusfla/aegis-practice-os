@@ -1,14 +1,19 @@
 """Application settings loaded from environment variables and an optional config.toml.
 
 Environment variables always win over values in config.toml.
+
+``secret_key`` (AEGIS_SECRET_KEY) signs the session cookie. When it is not set, a random key is
+generated once per process: fine for the demo edition, but every restart signs everyone out.
+Production must set AEGIS_SECRET_KEY to a long random value.
 """
 
 from __future__ import annotations
 
 import os
+import secrets
 import tomllib
 from collections.abc import Mapping
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -32,7 +37,11 @@ ENV_VARS: dict[str, str] = {
     "default_firm_timezone": "AEGIS_DEFAULT_FIRM_TIMEZONE",
     "environment": "AEGIS_ENVIRONMENT",
     "edition": "AEGIS_EDITION",
+    "secret_key": "AEGIS_SECRET_KEY",
 }
+
+# Generated once per process when AEGIS_SECRET_KEY is unset (demo only; production must set it).
+_PROCESS_SECRET_KEY = secrets.token_urlsafe(32)
 
 
 class ConfigError(ValueError):
@@ -48,8 +57,11 @@ class Settings:
     default_firm_timezone: str = "America/New_York"
     environment: str = "development"
     edition: str = "demo"
+    secret_key: str = field(default=_PROCESS_SECRET_KEY, repr=False)
 
     def __post_init__(self) -> None:
+        if not isinstance(self.secret_key, str) or not self.secret_key:
+            raise ConfigError("AEGIS_SECRET_KEY must not be empty.")
         if not isinstance(self.port, int) or isinstance(self.port, bool) or not 1 <= self.port <= 65535:
             raise ConfigError(f"AEGIS_PORT must be a whole number from 1 to 65535, not {self.port!r}.")
         if not self.host:

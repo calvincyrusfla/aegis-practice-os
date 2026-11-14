@@ -1,0 +1,131 @@
+/* Aegis design tokens. Every colour in the app comes from these custom properties.
+   Gold (#C8A464, --color-gold-fill) is for fills only (active timer, progress, badges), never text;
+   gold-coloured text uses --color-gold-text. */
+
+:root {
+  /* Palette */
+  --navy-900: #0F1E36;
+  --navy-700: #1E3A5F;
+  --navy-500: #4A658A;
+  --wheat-100: #F7F3EB;
+  --wheat-200: #EDE5D5;
+  --wheat-500: #C8A464;
+  --gold-ink: #8A6A2E;
+  --white: #FFFFFF;
+  --crimson: #A62639;
+  --sage: #2D6A4F;
+
+  /* Roles (light theme) */
+  --color-canvas: var(--wheat-100);
+  --color-card: var(--white);
+  --color-well: var(--wheat-200);
+  --color-line: var(--wheat-200);
+  --color-ink: var(--navy-900);
+  --color-ink-secondary: var(--navy-500);
+  --color-accent-text: var(--navy-700);
+  --color-primary: var(--navy-700);
+  --color-primary-ink: var(--white);
+  --color-bar: var(--navy-900);
+  --color-bar-ink: var(--white);
+  --color-bar-ink-secondary: #C9D3E1;
+  --color-nav: var(--navy-900);
+  --color-nav-ink: #DDE3EC;
+  --color-nav-active: var(--navy-700);
+  --color-nav-active-ink: var(--white);
+  --color-focus: var(--navy-700);
+  --color-gold-fill: var(--wheat-500);
+  --color-gold-fill-ink: var(--navy-900);
+  --color-gold-text: var(--gold-ink);
+  --color-critical: var(--crimson);
+  --color-critical-ink: var(--white);
+  --color-good: var(--sage);
+  --color-good-ink: var(--white);
+  --color-neutral-fill: var(--wheat-200);
+  --color-neutral-ink: var(--navy-900);
+
+  /* Type */
+  --font-ui: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+  --font-size-base: 14px;
+  --font-size-small: 12px;
+  --font-size-large: 18px;
+
+  /* Layout */
+  --titlebar-height: 36px;
+  --nav-width: 240px;
+  --radius: 4px;
+  --hairline: 1px;
+  --focus-ring-width: 2px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+
+  /* Density: compact is the default for tables. */
+  --row-height: 28px;
+
+  color-scheme: light;
+}
+
+[data-density="compact"] {
+  --row-height: 28px;
+}
+
+[data-density="comfortable"] {
+  --row-height: 36px;
+}
+
+[data-theme="dark"] {
+  --color-canvas: #0B1628;
+  --color-card: #162944;
+  --color-well: #0B1628;
+  --color-line: #26405F;
+  --color-ink: #EEE8DC;
+  --color-ink-secondary: #9AABC4;
+  --color-accent-text: #9DBBE2;
+  --color-primary: #9DBBE2;
+  --color-primary-ink: #0B1628;
+  --color-bar: var(--navy-900);
+  --color-bar-ink: #EEE8DC;
+  --color-bar-ink-secondary: #9AABC4;
+  --color-nav: var(--navy-900);
+  --color-nav-ink: #EEE8DC;
+  --color-nav-active: var(--navy-700);
+  --color-nav-active-ink: #FFFFFF;
+  --color-focus: #9DBBE2;
+  --color-gold-fill: var(--wheat-500);
+  --color-gold-fill-ink: var(--navy-900);
+  --color-gold-text: #E2CFA0;
+  --color-neutral-fill: #26405F;
+  --color-neutral-ink: #EEE8DC;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --color-canvas: #0B1628;
+    --color-card: #162944;
+    --color-well: #0B1628;
+    --color-line: #26405F;
+    --color-ink: #EEE8DC;
+    --color-ink-secondary: #9AABC4;
+    --color-accent-text: #9DBBE2;
+    --color-primary: #9DBBE2;
+    --color-primary-ink: #0B1628;
+    --color-bar: var(--navy-900);
+    --color-bar-ink: #EEE8DC;
+    --color-bar-ink-secondary: #9AABC4;
+    --color-nav: var(--navy-900);
+    --color-nav-ink: #EEE8DC;
+    --color-nav-active: var(--navy-700);
+    --color-nav-active-ink: #FFFFFF;
+    --color-focus: #9DBBE2;
+    --color-gold-fill: var(--wheat-500);
+    --color-gold-fill-ink: var(--navy-900);
+    --color-gold-text: #E2CFA0;
+    --color-neutral-fill: #26405F;
+    --color-neutral-ink: #EEE8DC;
+    color-scheme: dark;
+  }
+}

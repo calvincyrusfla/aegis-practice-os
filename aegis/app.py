@@ -4,12 +4,17 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 
 from aegis import __version__
 from aegis.config import Settings, load_settings
 from aegis.db import check_connection, make_engine
+from aegis.web.auth_routes import install_error_handlers, router
+
+STATIC_DIR = Path(__file__).resolve().parent / "web" / "static"
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -28,6 +33,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="Aegis Practice OS", version=__version__, lifespan=lifespan)
     app.state.settings = settings
     app.state.engine = engine
+    install_error_handlers(app)
 
     @app.get("/health")
     def health() -> dict[str, str]:
@@ -38,5 +44,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "version": __version__,
             "edition": settings.edition,
         }
+
+    app.include_router(router)
+    # Mounted last so /health and /api routes win; html=True serves index.html at GET /.
+    app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")
 
     return app

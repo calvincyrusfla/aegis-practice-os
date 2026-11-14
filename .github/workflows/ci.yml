@@ -94,3 +94,17 @@ jobs:
             exit 0
           fi
           python -m pytest -q
+
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Node tests
+        shell: bash
+        run: |
+          if [ ! -d tests/js ]; then
+            echo "No tests/js directory yet; skipping"
+            exit 0
+          fi
+          node --test tests/js
