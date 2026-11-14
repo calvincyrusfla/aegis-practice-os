@@ -16,7 +16,7 @@ def _to_decimal(value: object) -> Decimal:
         raise TypeError(_FLOAT_MESSAGE)
     if isinstance(value, Decimal):
         result = value
-    elif isinstance(value, (int, str)) and not isinstance(value, bool):
+    elif isinstance(value, int | str) and not isinstance(value, bool):
         try:
             result = Decimal(value.strip() if isinstance(value, str) else value)
         except InvalidOperation:
