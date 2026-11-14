@@ -7,6 +7,7 @@ from aegis.models.matters import EthicalWall, Matter, MatterParty, MatterTeamMem
 from aegis.models.parties import Client, ClientContact, Party
 from aegis.models.platform import AccountingPeriod, AuditLog, Firm, Role, User, UserRole
 from aegis.models.trust import BankAccount, MatterTrustBalance, TrustLedgerEntry
+from aegis.models.trust_ops import TrustDepositClearance, TrustDisbursementRequest, TrustHoldPeriod
 
 metadata = Base.metadata
 
@@ -24,6 +25,9 @@ __all__ = [
     "MatterTrustBalance",
     "Party",
     "Role",
+    "TrustDepositClearance",
+    "TrustDisbursementRequest",
+    "TrustHoldPeriod",
     "TrustLedgerEntry",
     "User",
     "UserRole",
