@@ -298,6 +298,32 @@ matter overdrawn and alert the bookkeeper and responsible attorney) come in a la
 For now, reversing a deposit that would take the matter below zero is refused with
 `TRUST_OVERDRAFT`.
 
+## Python trust service
+
+`aegis.trust.TrustService(session)` wraps the posting functions, with a session from
+`firm_session`. Use a new `firm_session` for each action: a failed call aborts the transaction.
+Amounts go in as `Decimal`, `int` or `str` and are rounded to cents; a `float` raises
+`TypeError`. Money comes back as `Decimal` in cents.
+
+| Method | Calls | Returns |
+|--------|-------|---------|
+| `deposit(matter_id, bank_account_id, amount, on, method, reference, payor, memo)` | `aegis_trust_deposit` | entry id |
+| `clear_deposit(entry_id, cleared_at=None)` | `aegis_trust_clear_deposit` (none means now, UTC) | nothing |
+| `request(matter_id, bank_account_id, entry_type, amount, payee, memo, reference=None)` | `aegis_trust_request` | `RequestResult(request_id, status, posted_entry_id)` |
+| `approve(request_id, note=None)` / `reject(request_id, note)` | `aegis_trust_decide` | entry id / nothing |
+| `reverse(entry_id, reason)` | `aegis_trust_reverse` | entry id |
+| `balance(matter_id)` | `aegis_trust_available` | `TrustBalance(balance, cleared_balance, pending_amount, available)` |
+| `pending_requests(matter_id=None)` | reads `trust_disbursement_requests` | `PENDING` rows, oldest first |
+| `expected_cleared_date(method, received)` | reads `trust_hold_periods` | date; firm row, else CHECK 5, ACH 3, CARD 2, WIRE 0, CASH 0 calendar days |
+
+Errors (`aegis.trust.errors`, all `TrustError` with the database code and message):
+`TrustOverdraft`, `FundsNotCleared`, `SelfApproval`, `NotPending`, `AlreadyCleared`,
+`AlreadyReversed`, `CannotReverseReversal`, `ReasonRequired`, `NotADeposit`, `TrustInputError`
+(the input and bank account codes), `TrustNotFound` (`ENTRY_NOT_FOUND`, `REQUEST_NOT_FOUND`,
+`MATTER_NOT_FOUND`, `BALANCE_MISSING`) and `TrustContextError` (`FIRM_REQUIRED`,
+`USER_REQUIRED`). `PERIOD_LOCKED` becomes `aegis.errors.PeriodLocked`. `translate(exc)` does the
+mapping and returns the error unchanged when it carries no code.
+
 ## Row-level security
 
 Every table except `firms` has `firm_id`, and row-level security is on for all of them. The
