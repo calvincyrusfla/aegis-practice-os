@@ -8,14 +8,15 @@ from alembic import context
 from sqlalchemy.pool import NullPool
 
 from aegis.config import load_settings
-from aegis.db import Base, make_engine, postgres_url
+from aegis.db import make_engine, postgres_url
+from aegis.models import metadata
 
 config = context.config
 
 if config.config_file_name is not None and config.attributes.get("configure_logger", True):
     fileConfig(config.config_file_name, disable_existing_loggers=False)
 
-target_metadata = Base.metadata
+target_metadata = metadata
 
 
 def _database_url() -> str:

@@ -66,14 +66,14 @@ per role key, in the order below, signing in as the first user listed for that k
 
 | Role key | Who holds it in the demo | Sign in as |
 |----------|-------------------------|------------|
-| `managing_partner` | Eleanor Vance | Eleanor Vance |
-| `partner` | Thomas Whitcombe, Ruth Hale | Thomas Whitcombe |
-| `of_counsel` | Gerald Ashby | Gerald Ashby |
-| `associate` | Daniel Okafor, Priya Raman, Samuel Brandt, Lucia Ferreira | Daniel Okafor |
-| `paralegal` | Maya Chen, Jordan Pike, Rosa Delgado | Maya Chen |
-| `law_clerk` | Owen Marsh | Owen Marsh |
-| `billing_admin` | Hannah Kerr | Hannah Kerr |
-| `bookkeeper` | Victor Lund | Victor Lund |
+| `MANAGING_PARTNER` | Eleanor Vance | Eleanor Vance |
+| `PARTNER` | Thomas Whitcombe, Ruth Hale | Thomas Whitcombe |
+| `OF_COUNSEL` | Gerald Ashby | Gerald Ashby |
+| `ASSOCIATE` | Daniel Okafor, Priya Raman, Samuel Brandt, Lucia Ferreira | Daniel Okafor |
+| `PARALEGAL` | Maya Chen, Jordan Pike, Rosa Delgado | Maya Chen |
+| `LAW_CLERK` | Owen Marsh | Owen Marsh |
+| `BILLING_ADMIN` | Hannah Kerr | Hannah Kerr |
+| `BOOKKEEPER` | Victor Lund | Victor Lund |
 
 `managing_partner` has every permission a partner has, plus firm settings, period lock and
 user management.
