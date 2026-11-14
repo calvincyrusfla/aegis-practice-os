@@ -112,16 +112,16 @@ def sign_in_options(request: Request) -> dict[str, Any]:
     for row in ordered:
         first_by_role.setdefault(row.role_key, row)
     for role_key in DEMO_ROLE_ORDER:
-        row = first_by_role.get(role_key)
-        if row is None:
+        chosen = first_by_role.get(role_key)
+        if chosen is None:
             continue
         options.append(
             {
                 "role_key": role_key,
-                "role_label": row.name,
-                "user_id": str(row.user_id),
-                "full_name": row.full_name,
-                "title": _TITLES.get(row.full_name, row.name),
+                "role_label": chosen.name,
+                "user_id": str(chosen.user_id),
+                "full_name": chosen.full_name,
+                "title": _TITLES.get(chosen.full_name, chosen.name),
             }
         )
     return {"options": options}
