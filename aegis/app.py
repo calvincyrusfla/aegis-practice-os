@@ -13,6 +13,7 @@ from aegis import __version__
 from aegis.config import Settings, load_settings
 from aegis.db import check_connection, make_engine
 from aegis.web.auth_routes import install_error_handlers, router
+from aegis.web.routers import include_all
 
 STATIC_DIR = Path(__file__).resolve().parent / "web" / "static"
 
@@ -46,6 +47,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         }
 
     app.include_router(router)
+    include_all(app)
     # Mounted last so /health and /api routes win; html=True serves index.html at GET /.
     app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")
 
