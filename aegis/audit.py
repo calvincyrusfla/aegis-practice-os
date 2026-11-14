@@ -35,7 +35,9 @@ def with_reason(session: Session, reason: str) -> Iterator[None]:
         session.execute(text("SELECT set_config('app.reason', '', true)"))
 
 
-def _changed(action: str, before: dict[str, Any] | None, after: dict[str, Any] | None) -> dict[str, dict[str, Any]]:
+def _changed(
+    action: str, before: dict[str, Any] | None, after: dict[str, Any] | None
+) -> dict[str, dict[str, Any]]:
     if action != "UPDATE" or before is None or after is None:
         return {}
     return {

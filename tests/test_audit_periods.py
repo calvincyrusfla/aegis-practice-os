@@ -43,7 +43,9 @@ def test_with_reason_is_recorded_in_audit_log(db_engine: Engine, world: World) -
                 text("UPDATE matters SET title = 'Renamed matter' WHERE matter_id = :m"), {"m": world.matter}
             )
     with firm_session(db_engine, world.firm, mp) as session:
-        session.execute(text("UPDATE matters SET title = 'Renamed again' WHERE matter_id = :m"), {"m": world.matter})
+        session.execute(
+            text("UPDATE matters SET title = 'Renamed again' WHERE matter_id = :m"), {"m": world.matter}
+        )
     with firm_session(db_engine, world.firm, mp) as session:
         entries = history(session, "matters", str(world.matter))
     updates = [e for e in entries if e.action == "UPDATE"]

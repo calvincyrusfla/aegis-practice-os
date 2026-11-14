@@ -290,7 +290,9 @@ def _title(rng: random.Random, plan: _Client, matter: _Matter, seen: dict[tuple[
         adverse = matter.adverse[0][0]
         return f"{plan.name} v. {adverse}" if rng.random() < 0.5 else f"{adverse} v. {plan.name}"
     if area == INSURANCE:
-        insured = matter.insured_client.name if matter.insured_client else (matter.insured_party or ("", ""))[0]
+        insured = (
+            matter.insured_client.name if matter.insured_client else (matter.insured_party or ("", ""))[0]
+        )
         return f"{matter.adverse[0][0]} v. {insured}"
     templates = TITLES[(area, matter.arrangement)]
     key = (area, matter.arrangement)

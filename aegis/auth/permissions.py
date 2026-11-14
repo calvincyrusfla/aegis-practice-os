@@ -114,7 +114,9 @@ def permissions_for(role_keys: Iterable[str], is_demo: bool) -> frozenset[Permis
 
 def user_role_keys(session: Session, user_id: UUID) -> set[str]:
     rows = session.execute(
-        select(Role.role_key).join(UserRole, UserRole.role_id == Role.role_id).where(UserRole.user_id == user_id)
+        select(Role.role_key)
+        .join(UserRole, UserRole.role_id == Role.role_id)
+        .where(UserRole.user_id == user_id)
     ).scalars()
     return set(rows)
 
