@@ -371,7 +371,7 @@ def _story(doc: InvoiceDoc, width: float) -> list[Any]:
 
 
 def _canvas_maker(doc: InvoiceDoc) -> type[canvas.Canvas]:
-    class NumberedCanvas(canvas.Canvas):
+    class NumberedCanvas(canvas.Canvas):  # type: ignore[misc]  # reportlab is untyped
         def __init__(self, *args: Any, **kwargs: Any) -> None:
             super().__init__(*args, **kwargs)
             self._saved_pages: list[dict[str, Any]] = []
