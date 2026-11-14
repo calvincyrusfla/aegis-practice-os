@@ -1,7 +1,8 @@
-# Aegis core schema (migrations 0002 and 0003)
+# Aegis core schema (migrations 0002 to 0004)
 
-This document describes the tables created by migration `0002_core_schema` and the trust
-posting added by `0003_trust_posting`. The SQLAlchemy
+This document describes the tables created by migration `0002_core_schema`, the trust
+posting added by `0003_trust_posting` and the time capture tables added by
+`0004_time_capture`. The SQLAlchemy
 models in `aegis/models/` mirror it exactly.
 
 Common rules (see `docs/conventions.md`):
@@ -324,6 +325,124 @@ Errors (`aegis.trust.errors`, all `TrustError` with the database code and messag
 `USER_REQUIRED`). `PERIOD_LOCKED` becomes `aegis.errors.PeriodLocked`. `translate(exc)` does the
 mapping and returns the error unchanged when it carries no code.
 
+## Time capture (migration 0004)
+
+Migration `0004_time_capture` adds six firm-scoped tables, each with row-level security, the
+audit trigger and the `updated_at` trigger. Models: `aegis.models.billing_setup`
+(`GuidelineSetRow`, `ClientBillingSettings`, `RateRuleRow`) and `aegis.models.time`
+(`TimeEntry`, `Timer`, `ActivitySignal`).
+
+### guideline_sets
+
+| Column | Type | Rule |
+|--------|------|------|
+| set_id | UUID | Primary key |
+| name | VARCHAR(120) | Unique per firm |
+| definition | JSONB | Required; the output of `aegis.guidelines.GuidelineSet.to_dict()` |
+| created_at, updated_at | TIMESTAMPTZ | Default now |
+
+### client_billing_settings
+
+| Column | Type | Rule |
+|--------|------|------|
+| client_id | UUID | Primary key, references `clients` |
+| rounding_increment_minutes | INTEGER | Default 6, between 1 and 60 |
+| rounding_mode | VARCHAR | `UP`, `NEAREST`, `DOWN`; default `UP` |
+| minimum_minutes | INTEGER | Default 0, at least 0 |
+| guideline_set_id | UUID | Optional, references `guideline_sets` |
+| ledes_format | VARCHAR | `NONE`, `LEDES_1998B`, `LEDES_1998BI`; default `NONE` |
+| updated_at | TIMESTAMPTZ | Kept by trigger |
+
+A client without a row uses the firm default rounding: 6 minutes, rounded up, no minimum.
+
+### rate_rules
+
+| Column | Type | Rule |
+|--------|------|------|
+| rule_id | UUID | Primary key |
+| scope | VARCHAR | `FIRM`, `CLIENT`, `MATTER` |
+| client_id, matter_id | UUID | Optional, references `clients` and `matters` |
+| timekeeper_id | UUID | Optional, references `users` |
+| timekeeper_class | VARCHAR | The `users.timekeeper_class` values; optional |
+| task_code | VARCHAR(10) | Optional |
+| rate | NUMERIC(12,4) | At least 0 |
+| effective_from | DATE | Required |
+| effective_to | DATE | Optional; not before `effective_from` |
+
+Index on `(firm_id, scope)`. The checks mirror `aegis.billing.rates.RateRule`: a `FIRM` rule
+names no client or matter, a `CLIENT` rule names a client but no matter, a `MATTER` rule names
+both; a rule names a timekeeper or a timekeeper class, not both; a rule with a task code cannot
+also name a timekeeper class unless it is a `MATTER` rule, and a `FIRM` rule with a task code
+must name a timekeeper.
+
+### time_entries
+
+| Column | Type | Rule |
+|--------|------|------|
+| entry_id | UUID | Primary key |
+| matter_id, timekeeper_id | UUID | References `matters` and `users` |
+| entry_date | DATE | Required |
+| actual_minutes, billable_minutes | INTEGER | At least 0 |
+| narrative | TEXT | Required |
+| task_code, activity_code | VARCHAR(10) | Optional |
+| is_billable, is_travel | BOOLEAN | Default true and false |
+| status | VARCHAR | `DRAFT`, `RELEASED`, `BILLED`, `WRITTEN_OFF`; default `DRAFT` |
+| rate | NUMERIC(12,4) | Optional while draft |
+| amount | NUMERIC(14,2) | Optional while draft |
+| rate_source | TEXT | Optional; how the rate was found |
+| rounding | JSONB | Optional; the rounding rule used (increment, mode, minimum) |
+| guideline_flags | JSONB | Default `[]` |
+| override_reason | TEXT | Optional |
+| source | VARCHAR | `MANUAL`, `TIMER`, `SUGGESTION`, `IMPORT`, `DEMO`; default `MANUAL` |
+| released_at, released_by | TIMESTAMPTZ, UUID | Set on release; `released_by` references `users` |
+| created_by | UUID | References `users` |
+| legacy_source, legacy_id | VARCHAR | Optional; unique per firm when `legacy_id` is set |
+
+Anything but `DRAFT` needs `released_at`, `released_by`, `rate` and `amount`. Indexes on
+`(firm_id, timekeeper_id, entry_date)` and `(firm_id, matter_id, status)`.
+
+The trigger `aegis_time_entry_guard()` runs before every insert, update and delete:
+
+| Case | Error code |
+|------|------------|
+| Update or delete of a `BILLED` entry | `ENTRY_BILLED` |
+| Delete of an entry that is not `DRAFT` | `ENTRY_NOT_DRAFT` |
+| Insert, a change of `entry_date`, or a change of status away from `DRAFT`, dated in a locked accounting period | `PERIOD_LOCKED` |
+
+### timers
+
+| Column | Type | Rule |
+|--------|------|------|
+| timer_id | UUID | Primary key |
+| user_id | UUID | References `users` |
+| matter_id | UUID | Optional, references `matters` |
+| narrative | TEXT | Optional |
+| state | VARCHAR | `RUNNING`, `PAUSED`, `STOPPED` |
+| started_at | TIMESTAMPTZ | Set exactly when `RUNNING` |
+| accumulated_seconds | INTEGER | Default 0, at least 0 |
+| entry_id | UUID | Optional, references `time_entries`; set when stopped into an entry |
+
+A unique partial index on `(user_id) WHERE state = 'RUNNING'` allows one running timer per user.
+
+### activity_signals
+
+| Column | Type | Rule |
+|--------|------|------|
+| signal_id | UUID | Primary key |
+| user_id | UUID | References `users` |
+| matter_id | UUID | Optional, references `matters` |
+| source | VARCHAR | `EMAIL`, `DOCUMENT`, `CALENDAR`, `DEADLINE`, `CALL` |
+| occurred_at | TIMESTAMPTZ | Required |
+| measured_minutes | INTEGER | Optional, at least 0 |
+| title | VARCHAR(200) | Required |
+| detail, suggested_narrative | TEXT | Optional |
+| suggested_task_code, suggested_activity_code | VARCHAR(10) | Optional |
+| status | VARCHAR | `OPEN`, `ACCEPTED`, `MERGED`, `DISMISSED`; default `OPEN` |
+| entry_id | UUID | Optional, references `time_entries` |
+| decided_at | TIMESTAMPTZ | Optional |
+
+Index on `(firm_id, user_id, status, occurred_at)`.
+
 ## Row-level security
 
 Every table except `firms` has `firm_id`, and row-level security is on for all of them. The
@@ -339,14 +458,16 @@ allows only SELECT and INSERT (append-only), and `trust_ledger_entries`,
 `matter_trust_balances`, `trust_deposit_clearances` and `trust_disbursement_requests` allow
 only SELECT. Since migration 0003, `aegis_app` cannot insert ledger rows directly: every
 trust movement goes through the posting functions, which `aegis_app` may execute.
-`trust_hold_periods` allows full read and write.
+`trust_hold_periods` allows full read and write, and so do the six time capture tables from
+0004; the time entry guard trigger limits what may change.
 
 ## Audit
 
 A trigger on users, roles, user_roles, clients, client_contacts, parties, matters,
 matter_parties, matter_team, ethical_walls, bank_accounts, accounting_periods,
 trust_ledger_entries and (since 0003) trust_hold_periods, trust_deposit_clearances and
-trust_disbursement_requests writes one `audit_log` row for every insert, update and delete. The row
+trust_disbursement_requests, and (since 0004) guideline_sets, client_billing_settings,
+rate_rules, time_entries, timers and activity_signals writes one `audit_log` row for every insert, update and delete. The row
 holds the table name, the primary key, the action, the old and new values (without
 `tax_id_encrypted`), the acting user from `app.user_id` and the reason from `app.reason`.
 The trigger runs with the rights of its owner so it can write to the log while row-level
@@ -356,5 +477,6 @@ security applies.
 
 `aegis_assert_period_open(firm, date)` raises an error starting with `PERIOD_LOCKED:` when a
 locked accounting period contains the date. A trigger on `trust_ledger_entries` calls it with
-the entry's `transaction_date` before every insert. Batch 1c adds the service that locks
+the entry's `transaction_date` before every insert, and the time entry guard calls it with
+`entry_date` (see Time capture). Batch 1c adds the service that locks
 periods and extends the check to other tables.
