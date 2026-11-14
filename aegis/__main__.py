@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import sys
 from collections.abc import Sequence
+from datetime import date
 
 from sqlalchemy.exc import OperationalError
 
@@ -31,6 +32,24 @@ def _migrate(settings: Settings) -> int:
     return 0
 
 
+def _iso_date(value: str) -> date:
+    try:
+        return date.fromisoformat(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"{value!r} is not a date; use YYYY-MM-DD.") from exc
+
+
+def _demo_reset(settings: Settings, seed: int, anchor: date | None) -> int:
+    from aegis.demo.reset import DemoOnlyError, reset
+
+    try:
+        reset(settings, seed, anchor)
+    except DemoOnlyError as exc:
+        print(f"aegis: {exc.code}: {exc}", file=sys.stderr)
+        return 2
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m aegis", description="Aegis Practice OS server.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -38,12 +57,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     serve.add_argument("--host", default=None, help="Address to listen on (default from settings).")
     serve.add_argument("--port", type=int, default=None, help="Port to listen on (default from settings).")
     commands.add_parser("migrate", help="Apply all database migrations.")
+    demo = commands.add_parser("demo", help="Demo edition commands.")
+    demo_commands = demo.add_subparsers(dest="demo_command", required=True)
+    demo_reset = demo_commands.add_parser("reset", help="Rebuild the database with fresh demo data.")
+    demo_reset.add_argument("--seed", type=int, default=2026, help="Generator seed (default 2026).")
+    demo_reset.add_argument(
+        "--anchor", type=_iso_date, default=None, help="Anchor date YYYY-MM-DD (default today, New York)."
+    )
     args = parser.parse_args(argv)
 
     try:
         settings = load_settings()
         if args.command == "serve":
             return _serve(settings, args.host, args.port)
+        if args.command == "demo":
+            return _demo_reset(settings, args.seed, args.anchor)
         return _migrate(settings)
     except OperationalError as exc:
         print(f"aegis: could not connect to the database: {exc.orig}", file=sys.stderr)
