@@ -236,10 +236,13 @@ class TimeEntryService:
                 .where(Matter.matter_id.in_(matter_ids))
             )
         }
+        timekeeper_ids = {e.timekeeper_id for e in entries}
         names = dict(
             self.session.execute(
-                select(User.user_id, User.full_name).where(User.user_id.in_({e.timekeeper_id for e in entries}))
-            ).tuples()
+                select(User.user_id, User.full_name).where(User.user_id.in_(timekeeper_ids))
+            )
+            .tuples()
+            .all()
         )
         result: list[dict[str, Any]] = []
         for e in entries:
