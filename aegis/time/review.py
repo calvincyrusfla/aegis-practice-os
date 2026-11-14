@@ -154,7 +154,9 @@ class ReviewService:
         if not narrative.strip():
             raise AegisError("NARRATIVE_REQUIRED", "Write a narrative describing the work before accepting.")
         if minutes <= 0:
-            raise AegisError("MINUTES_REQUIRED", "Enter the minutes worked (more than zero) before accepting.")
+            raise AegisError(
+                "MINUTES_REQUIRED", "Enter the minutes worked (more than zero) before accepting."
+            )
         entry = TimeEntry(
             firm_id=self.user.firm_id,
             matter_id=matter.matter_id,

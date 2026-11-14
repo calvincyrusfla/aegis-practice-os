@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 from collections import Counter
 from collections.abc import Iterator
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -70,13 +71,20 @@ def test_entries_match_plan(generated: Engine) -> None:
 def test_amount_consistency(generated: Engine) -> None:
     rows = _rows(
         generated,
-        "SELECT billable_minutes, rate, amount, rate_source, rounding FROM time_entries"
+        "SELECT billable_minutes, rate, amount, rate_source, rounding, is_billable FROM time_entries"
         " WHERE status = 'RELEASED'",
     )
     assert rows
-    for minutes, rate, amount, source, rounding in rows:
+    non_billable_minutes: list[int] = []
+    for minutes, rate, amount, source, rounding, is_billable in rows:
         assert rate is not None and source is not None and rounding is not None
-        assert amount == amount_for_minutes(minutes, rate)
+        if is_billable:
+            assert amount == amount_for_minutes(minutes, rate)
+        else:
+            # Non-billable time keeps its rounded minutes (hours worked); only the amount is zero.
+            assert amount == Decimal("0.00")
+            non_billable_minutes.append(minutes)
+    assert non_billable_minutes and any(m > 0 for m in non_billable_minutes)
 
 
 def test_drafts_and_suggestions(generated: Engine) -> None:
