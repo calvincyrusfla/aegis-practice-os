@@ -1,7 +1,11 @@
-// Aegis front-end shell: sign-in screen, title bar, navigation per permission, hash routing.
+// Aegis front-end shell: sign-in screen, title bar, navigation per permission, hash routing that loads
+// js/views/<route>.js, the timer pill and the command box.
 
-import { ApiError, del, get, post } from './api.js';
+import { ApiError, del, get, patch, post } from './api.js';
+import { cancelCommand, parseCommand, previewCommand, runCommand } from './command.js';
+import { mountTimerPill } from './components/timer-pill.js';
 import { initials } from './format.js';
+import { debounce, h, toast } from './ui.js';
 
 // Each section is shown when the user holds any one of its permissions.
 export const SECTIONS = [
@@ -17,6 +21,13 @@ export const SECTIONS = [
     label: 'Time',
     anyOf: ['record_time'],
     contains: 'Time entries by week, Time Review and releasing time for billing.',
+    arrives: 'Arrives in batch 4c',
+  },
+  {
+    id: 'review',
+    label: 'Time review',
+    anyOf: ['record_time'],
+    contains: 'Your draft time with its guideline flags, ready to fix and release.',
     arrives: 'Arrives in batch 4c',
   },
   {
@@ -61,35 +72,28 @@ export function visibleSections(permissions) {
   return SECTIONS.filter((section) => section.anyOf.some((perm) => held.has(perm)));
 }
 
-function el(tag, attrs = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [key, value] of Object.entries(attrs)) {
-    if (value === undefined || value === null || value === false) continue;
-    if (key === 'class') node.className = value;
-    else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
-    else node.setAttribute(key, value === true ? '' : value);
-  }
-  for (const child of children) {
-    if (child === null || child === undefined) continue;
-    node.append(child instanceof Node ? child : document.createTextNode(String(child)));
-  }
-  return node;
-}
+const API = { get, post, patch, del };
 
 const root = () => document.getElementById('root');
 
 function showError(container, error) {
   const message = error instanceof Error ? error.message : String(error);
-  container.append(el('p', { class: 'error', role: 'alert' }, message));
+  container.append(h('p', { class: 'error', role: 'alert' }, message));
+}
+
+function navigate(hash) {
+  const target = String(hash ?? '').startsWith('#') ? String(hash) : '#/' + String(hash ?? '');
+  if (window.location.hash === target) route();
+  else window.location.hash = target;
 }
 
 // ---- Sign-in ----
 
 async function renderSignIn() {
-  const panel = el('div', { class: 'card signin__panel' });
-  const page = el('main', { class: 'signin', id: 'main' }, panel);
+  const panel = h('div', { class: 'card signin__panel' });
+  const page = h('main', { class: 'signin', id: 'main' }, panel);
   root().replaceChildren(page);
-  panel.append(el('h1', {}, 'Aegis Practice OS'));
+  panel.append(h('h1', {}, 'Aegis Practice OS'));
 
   let options;
   try {
@@ -97,7 +101,7 @@ async function renderSignIn() {
   } catch (error) {
     if (error instanceof ApiError && error.status === 404 && error.code === 'NOT_FOUND') {
       panel.append(
-        el('p', { class: 'muted' }, 'Signing in with a password arrives in a later batch of Aegis.'),
+        h('p', { class: 'muted' }, 'Signing in with a password arrives in a later batch of Aegis.'),
       );
       return;
     }
@@ -106,11 +110,11 @@ async function renderSignIn() {
   }
 
   panel.append(
-    el('p', { class: 'muted' }, 'Demo data. Choose who to sign in as; every role sees a different Aegis.'),
+    h('p', { class: 'muted' }, 'Demo data. Choose who to sign in as; every role sees a different Aegis.'),
   );
-  const list = el('ul', { class: 'signin__list' });
+  const list = h('ul', { class: 'signin__list' });
   for (const option of options.options) {
-    const button = el(
+    const button = h(
       'button',
       {
         type: 'button',
@@ -118,15 +122,15 @@ async function renderSignIn() {
         'data-role-key': option.role_key,
         onclick: () => signIn(option.user_id, button, panel),
       },
-      el(
+      h(
         'span',
         { class: 'signin__who' },
-        el('span', {}, 'Sign in as ' + option.full_name),
-        el('span', { class: 'signin__title' }, option.title),
+        h('span', {}, 'Sign in as ' + option.full_name),
+        h('span', { class: 'signin__title' }, option.title),
       ),
-      el('span', { class: 'pill' }, option.role_label),
+      h('span', { class: 'pill' }, option.role_label),
     );
-    list.append(el('li', {}, button));
+    list.append(h('li', {}, button));
   }
   panel.append(list);
   const first = list.querySelector('button');
@@ -148,6 +152,7 @@ async function signOut() {
   try {
     await del('/api/session');
   } finally {
+    teardownShell();
     window.location.hash = '';
     renderSignIn();
   }
@@ -156,18 +161,97 @@ async function signOut() {
 // ---- Shell ----
 
 let currentMe = null;
+let currentView = null;
+let routeNo = 0;
+let timerPill = null;
+
+function renderCommandBox() {
+  const preview = h('div', {
+    id: 'command-preview',
+    class: 'command-preview',
+    role: 'status',
+    'aria-live': 'polite',
+    hidden: true,
+  });
+  const box = h('input', {
+    id: 'command-box',
+    class: 'command-box',
+    type: 'search',
+    placeholder: 'Search or run a command (Ctrl+K)',
+    'aria-label': 'Command box',
+    'aria-describedby': 'command-preview',
+    autocomplete: 'off',
+  });
+  const showPreview = (text, kind = 'preview') => {
+    if (!text) {
+      preview.hidden = true;
+      preview.textContent = '';
+      preview.className = 'command-preview';
+      return;
+    }
+    preview.textContent = text;
+    preview.className = 'command-preview command-preview--' + kind;
+    preview.hidden = false;
+  };
+  const commandCtx = { api: API, navigate, toast, showPreview };
+  let running = false;
+
+  box.addEventListener('keydown', async (event) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      livePreview.cancel();
+      cancelCommand(commandCtx);
+      if (box.value) box.value = '';
+      else box.blur();
+      return;
+    }
+    if (event.key !== 'Enter' || running) return;
+    event.preventDefault();
+    livePreview.cancel();
+    if (!box.value.trim()) {
+      cancelCommand(commandCtx);
+      return;
+    }
+    running = true;
+    try {
+      const result = await runCommand(box.value, commandCtx);
+      if (result.kind === 'go' || result.saved) {
+        box.value = '';
+        if (result.kind === 'go') box.blur();
+      }
+    } finally {
+      running = false;
+    }
+  });
+  // Show the preview while typing, so a single Enter saves once it is on screen.
+  const livePreview = debounce((text) => {
+    if (running || box.value !== text || parseCommand(text).kind !== 'time') return;
+    previewCommand(text, {
+      ...commandCtx,
+      showPreview: (line, kind) => {
+        if (box.value === text) showPreview(line, kind);
+      },
+    });
+  }, 300);
+  box.addEventListener('input', () => {
+    cancelCommand(commandCtx);
+    livePreview(box.value);
+  });
+
+  return h('div', { class: 'command' }, box, preview);
+}
 
 function renderTitleBar(me) {
-  const menuList = el(
+  const menuList = h(
     'ul',
     { class: 'user-menu__list', id: 'user-menu', role: 'menu', hidden: true },
-    el(
+    h(
       'li',
       { role: 'none' },
-      el('button', { type: 'button', class: 'button', role: 'menuitem', onclick: signOut }, 'Sign out'),
+      h('button', { type: 'button', class: 'button', role: 'menuitem', onclick: signOut }, 'Sign out'),
     ),
   );
-  const menuButton = el(
+  const menuButton = h(
     'button',
     {
       type: 'button',
@@ -182,8 +266,8 @@ function renderTitleBar(me) {
         if (open) menuList.querySelector('button').focus();
       },
     },
-    el('span', { class: 'avatar', 'aria-hidden': 'true' }, initials(me.full_name)),
-    el('span', {}, me.full_name),
+    h('span', { class: 'avatar', 'aria-hidden': 'true' }, initials(me.full_name)),
+    h('span', {}, me.full_name),
   );
   menuList.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
@@ -193,42 +277,91 @@ function renderTitleBar(me) {
     }
   });
 
-  return el(
+  return h(
     'header',
     { class: 'titlebar', role: 'banner' },
-    el('span', { class: 'titlebar__name' }, 'AEGIS'),
-    me.is_demo ? el('span', { class: 'demo-marker' }, 'Demo data') : null,
-    el('span', { class: 'titlebar__spacer' }),
-    el('input', {
-      id: 'command-box',
-      class: 'command-box',
-      type: 'search',
-      placeholder: 'Search or run a command (Ctrl+K)',
-      'aria-label': 'Command box',
-    }),
-    el('div', { id: 'timer-slot', class: 'timer-slot', 'aria-label': 'Timer' }),
-    el('div', { class: 'user-menu' }, menuButton, menuList),
+    h('span', { class: 'titlebar__name' }, 'AEGIS'),
+    me.is_demo ? h('span', { class: 'demo-marker' }, 'Demo data') : null,
+    h('span', { class: 'titlebar__spacer' }),
+    renderCommandBox(),
+    h('div', { id: 'timer-slot', class: 'timer-slot', 'aria-label': 'Timer' }),
+    h('div', { class: 'user-menu' }, menuButton, menuList),
   );
 }
 
 function renderNav(sections) {
-  const list = el('ul');
+  const list = h('ul');
   for (const section of sections) {
-    list.append(el('li', {}, el('a', { href: '#/' + section.id, 'data-section': section.id }, section.label)));
+    list.append(h('li', {}, h('a', { href: '#/' + section.id, 'data-section': section.id }, section.label)));
   }
-  return el('nav', { class: 'nav', 'aria-label': 'Sections' }, list);
+  return h('nav', { class: 'nav', 'aria-label': 'Sections' }, list);
+}
+
+function unmountView() {
+  const view = currentView;
+  currentView = null;
+  if (view && typeof view.unmount === 'function') {
+    try {
+      view.unmount();
+    } catch (error) {
+      console.error('Could not unmount the view', error);
+    }
+  }
+}
+
+function teardownShell() {
+  unmountView();
+  if (timerPill) timerPill.unmount();
+  timerPill = null;
+  currentMe = null;
 }
 
 function renderShell(me) {
+  teardownShell();
   currentMe = me;
   const sections = visibleSections(me.permissions);
-  const main = el('main', { class: 'main', id: 'main', tabindex: '-1' });
-  const app = el('div', { class: 'app' }, renderTitleBar(me), renderNav(sections), main);
+  const main = h('main', { class: 'main', id: 'main', tabindex: '-1' });
+  const app = h('div', { class: 'app' }, renderTitleBar(me), renderNav(sections), main);
   root().replaceChildren(app);
+  const slot = document.getElementById('timer-slot');
+  if (slot && (me.permissions ?? []).includes('record_time')) {
+    timerPill = mountTimerPill(slot, { me, api: API, navigate, toast });
+  }
   route();
 }
 
-function route() {
+function placeholderCard(section) {
+  return [
+    h('h1', {}, section.label),
+    h(
+      'div',
+      { class: 'card' },
+      h('h2', {}, 'Coming soon'),
+      h('p', {}, section.contains),
+      h('p', { class: 'muted' }, section.arrives),
+    ),
+  ];
+}
+
+function errorCard(section, error) {
+  const message = error instanceof Error ? error.message : String(error);
+  return [
+    h('h1', {}, section.label),
+    h(
+      'div',
+      { class: 'card' },
+      h('h2', {}, 'This screen could not be shown'),
+      h('p', { class: 'error', role: 'alert' }, message),
+    ),
+  ];
+}
+
+/** A dynamic import of a module that does not exist rejects with a TypeError (fetch failed). */
+function isModuleMissing(error) {
+  return error instanceof TypeError;
+}
+
+async function route() {
   if (!currentMe) return;
   const sections = visibleSections(currentMe.permissions);
   const main = document.getElementById('main');
@@ -241,27 +374,45 @@ function route() {
     else link.removeAttribute('aria-current');
   }
 
+  unmountView();
+  const thisRoute = ++routeNo;
+
   if (!section) {
     main.replaceChildren(
-      el(
+      h(
         'div',
         { class: 'card' },
-        el('h1', {}, 'Nothing to show yet'),
-        el('p', { class: 'muted' }, 'Your role has no sections. Ask a managing partner to change your role.'),
+        h('h1', {}, 'Nothing to show yet'),
+        h('p', { class: 'muted' }, 'Your role has no sections. Ask a managing partner to change your role.'),
       ),
     );
     return;
   }
-  main.replaceChildren(
-    el('h1', {}, section.label),
-    el(
-      'div',
-      { class: 'card' },
-      el('h2', {}, 'Coming soon'),
-      el('p', {}, section.contains),
-      el('p', { class: 'muted' }, section.arrives),
-    ),
-  );
+
+  let view;
+  try {
+    view = await import('./views/' + section.id + '.js');
+  } catch (error) {
+    if (thisRoute !== routeNo) return;
+    if (isModuleMissing(error)) main.replaceChildren(...placeholderCard(section));
+    else main.replaceChildren(...errorCard(section, error));
+    return;
+  }
+  if (thisRoute !== routeNo) return;
+  if (!view || typeof view.render !== 'function') {
+    main.replaceChildren(...placeholderCard(section));
+    return;
+  }
+
+  main.replaceChildren();
+  currentView = view;
+  const ctx = { me: currentMe, api: API, navigate, toast };
+  try {
+    await view.render(main, ctx);
+  } catch (error) {
+    if (thisRoute !== routeNo) return;
+    main.replaceChildren(...errorCard(section, error));
+  }
 }
 
 // ---- Start ----

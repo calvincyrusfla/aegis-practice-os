@@ -384,3 +384,331 @@ td.num,
   color: var(--color-ink-secondary);
   font-size: var(--font-size-small);
 }
+
+/* ---- Command box and preview ---- */
+
+.command {
+  position: relative;
+}
+
+.command-preview {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 20;
+  width: max(100%, 480px);
+  max-width: 80vw;
+  padding: var(--space-2) var(--space-3);
+  border: var(--hairline) solid var(--color-line);
+  border-radius: var(--radius);
+  background: var(--color-card);
+  color: var(--color-ink);
+  font-size: var(--font-size-small);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.command-preview[hidden] {
+  display: none;
+}
+
+.command-preview--help {
+  color: var(--color-ink-secondary);
+  white-space: normal;
+}
+
+.command-preview--error {
+  color: var(--color-critical);
+  white-space: normal;
+}
+
+/* ---- Toast ---- */
+
+.toast-region {
+  position: fixed;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  z-index: 100;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 260px;
+  max-width: 480px;
+  padding: var(--space-2) var(--space-3);
+  border: var(--hairline) solid var(--color-line);
+  border-left-width: 4px;
+  border-radius: var(--radius);
+  background: var(--color-card);
+  color: var(--color-ink);
+}
+
+.toast--success {
+  border-left-color: var(--color-good);
+}
+
+.toast--error {
+  border-left-color: var(--color-critical);
+}
+
+.toast--info {
+  border-left-color: var(--color-primary);
+}
+
+.toast__message {
+  flex: 1;
+}
+
+.toast__action {
+  height: 26px;
+}
+
+.toast__close {
+  border: 0;
+  background: transparent;
+  color: var(--color-ink-secondary);
+  font: inherit;
+  font-size: var(--font-size-large);
+  line-height: 1;
+  cursor: pointer;
+}
+
+/* ---- Dialog ---- */
+
+.dialog {
+  width: min(480px, 90vw);
+  padding: var(--space-4);
+  border: var(--hairline) solid var(--color-line);
+  border-radius: var(--radius);
+  background: var(--color-card);
+  color: var(--color-ink);
+}
+
+.dialog::backdrop {
+  background: var(--navy-900);
+  opacity: 0.5;
+}
+
+.dialog__title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-large);
+}
+
+.dialog__label {
+  display: block;
+  margin-top: var(--space-3);
+  font-weight: 600;
+}
+
+.dialog__reason {
+  width: 100%;
+  height: auto;
+  padding: var(--space-2);
+  resize: vertical;
+}
+
+.dialog__hint {
+  margin: var(--space-1) 0 0;
+  font-size: var(--font-size-small);
+}
+
+.dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+/* ---- Matter picker ---- */
+
+.matter-picker {
+  position: relative;
+}
+
+.matter-picker__input {
+  width: 100%;
+}
+
+.matter-picker__list {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+  right: 0;
+  z-index: 30;
+  max-height: 280px;
+  margin: 0;
+  padding: var(--space-1) 0;
+  overflow-y: auto;
+  list-style: none;
+  border: var(--hairline) solid var(--color-line);
+  border-radius: var(--radius);
+  background: var(--color-card);
+  color: var(--color-ink);
+}
+
+.matter-picker__list[hidden] {
+  display: none;
+}
+
+.matter-picker__option {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  grid-template-areas:
+    "number title mine"
+    "number client mine";
+  column-gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-1) var(--space-2);
+  cursor: pointer;
+}
+
+.matter-picker__option[aria-selected="true"],
+.matter-picker__option:hover {
+  background: var(--color-well);
+}
+
+.matter-picker__option[aria-selected="true"] {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.matter-picker__number {
+  grid-area: number;
+}
+
+.matter-picker__title {
+  grid-area: title;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.matter-picker__client {
+  grid-area: client;
+  font-size: var(--font-size-small);
+}
+
+.matter-picker__mine {
+  grid-area: mine;
+}
+
+.matter-picker__empty {
+  padding: var(--space-2);
+  color: var(--color-ink-secondary);
+}
+
+/* ---- Timer pill and popover ---- */
+
+.timer-slot {
+  position: relative;
+}
+
+.timer-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 24px;
+  padding: 0 var(--space-3);
+  border: var(--hairline) solid transparent;
+  border-radius: 12px;
+  font: inherit;
+  font-size: var(--font-size-small);
+  cursor: pointer;
+}
+
+.timer-pill--running {
+  background: var(--color-gold-fill);
+  color: var(--color-gold-fill-ink);
+  font-weight: 600;
+}
+
+.timer-pill--paused {
+  background: var(--color-neutral-fill);
+  color: var(--color-neutral-ink);
+}
+
+.timer-pill--idle {
+  border-color: var(--navy-500);
+  background: transparent;
+  color: var(--color-bar-ink);
+}
+
+.timer-pill--idle:hover {
+  background: var(--navy-700);
+}
+
+.timer-pill__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.timer-pill--running .timer-pill__dot {
+  animation: timer-pulse 1.2s ease-in-out infinite;
+}
+
+.timer-pill--paused .timer-pill__dot {
+  opacity: 0.5;
+}
+
+@keyframes timer-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .timer-pill--running .timer-pill__dot {
+    animation: none;
+  }
+}
+
+.timer-pill__elapsed {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.timer-pill__error {
+  color: var(--color-bar-ink-secondary);
+  font-size: var(--font-size-small);
+}
+
+.timer-popover {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 25;
+  display: grid;
+  gap: var(--space-1);
+  width: 340px;
+  padding: var(--space-3);
+  border: var(--hairline) solid var(--color-line);
+  border-radius: var(--radius);
+  background: var(--color-card);
+  color: var(--color-ink);
+}
+
+.timer-popover__label {
+  font-size: var(--font-size-small);
+  font-weight: 600;
+}
+
+.timer-popover__narrative {
+  width: 100%;
+}
+
+.timer-popover__actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
