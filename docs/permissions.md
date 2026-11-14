@@ -1,0 +1,51 @@
+# Aegis permissions
+
+Permissions live in `aegis/auth/permissions.py` (`ROLE_PERMISSIONS`). A user holds the union of
+the permissions of all their roles. `x` means the role has the permission.
+
+| Permission | MANAGING_PARTNER | PARTNER | OF_COUNSEL | ASSOCIATE | PARALEGAL | LAW_CLERK | BILLING_ADMIN | BOOKKEEPER |
+|------------|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| view_firm_financials | x | x | | | | | x | x |
+| manage_firm_settings | x | | | | | | | |
+| manage_users | x | | | | | | | |
+| lock_periods | x | | | | | | | |
+| view_all_matters | x | x | x | | | | x | x |
+| open_close_matters | x | x | x | | | | | |
+| record_time | x | x | x | x | x | x | | |
+| view_all_time | x | x | x | | | | x | |
+| release_own_time | x | x | x | x | x | x | | |
+| edit_others_time | x | x | | | | | x | |
+| review_prebills | x | x | x | | | | x | |
+| run_bill_runs | x | x | | | | | x | |
+| send_invoices | x | x | | | | | x | |
+| record_payments | x | x | | | | | x | x |
+| write_off | x | x | | | | | x | |
+| trust_deposit | x | x | | | | | | x |
+| trust_request_disbursement | x | x | | | x | | | x |
+| trust_approve_disbursement | x | x | | | | | | x |
+| trust_reconcile | x | x | | | | | | x |
+| view_trust | x | x | x | x | x | | x | x |
+| run_reports | x | x | x | x | | | x | x |
+| manage_rates_guidelines | x | x | | | | | x | |
+| manage_conflicts | x | x | x | | | | | |
+| view_audit_log | x | x | | | | | | x |
+| reset_demo | demo only | demo only | demo only | demo only | demo only | demo only | demo only | demo only |
+
+## Ethical walls
+
+A row in `ethical_walls` blocks one user from one matter. A walled user is denied access to
+that matter even when their role has the permission (`view_all_matters` included).
+`require_matter_access` raises `PermissionDenied` ("This matter is screened from you by an
+ethical wall."), and `visible_matters_clause(user_id)` excludes walled matters from list queries.
+
+## Demo reset rule
+
+`reset_demo` is granted to every role (to users holding at least one role) when the edition is
+demo (`AEGIS_EDITION=demo`), and to nobody in production. It is not part of the static matrix;
+`permissions_for(role_keys, is_demo)` adds it.
+
+## Period locking
+
+Locking or unlocking an accounting month needs `lock_periods` (managing partner only) and a
+reason of at least 10 characters, which is stored in the audit log. The database then refuses
+entries dated in a locked month with `PERIOD_LOCKED`, mapped to `PeriodLocked`.
