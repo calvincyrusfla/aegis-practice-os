@@ -262,7 +262,8 @@ def test_invoice_numbers_come_from_the_function_only(db_session: Session) -> Non
 def test_concurrent_invoice_numbers_are_distinct_and_consecutive(db_engine: Engine) -> None:
     with db_engine.begin() as connection:
         firm = connection.execute(
-            text("INSERT INTO firms (name) VALUES ('Concurrent Firm') RETURNING firm_id")
+            text("INSERT INTO firms (name) VALUES (:n) RETURNING firm_id"),
+            {"n": f"Concurrent Firm {secrets.token_hex(4)}"},
         ).scalar_one()
 
     def take(_: int) -> str:
@@ -273,16 +274,11 @@ def test_concurrent_invoice_numbers_are_distinct_and_consecutive(db_engine: Engi
         assert isinstance(value, str)
         return value
 
-    try:
-        with ThreadPoolExecutor(max_workers=20) as pool:
-            numbers = list(pool.map(take, range(20)))
-        assert len(set(numbers)) == 20
-        assert sorted(numbers) == [f"INV-26-{n}" for n in range(1001, 1021)]
-    finally:
-        with db_engine.begin() as connection:
-            for table in ("audit_log", "invoice_number_counters"):
-                connection.execute(text(f"DELETE FROM {table} WHERE firm_id = :f"), {"f": firm})
-            connection.execute(text("DELETE FROM firms WHERE firm_id = :f"), {"f": firm})
+    # No clean-up: audit_log rows reference the firm, and the session's database is dropped at the end.
+    with ThreadPoolExecutor(max_workers=20) as pool:
+        numbers = list(pool.map(take, range(20)))
+    assert len(set(numbers)) == 20
+    assert sorted(numbers) == [f"INV-26-{n}" for n in range(1001, 1021)]
 
 
 @pytest.mark.db
