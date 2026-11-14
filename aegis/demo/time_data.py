@@ -33,6 +33,7 @@ from aegis.guidelines.check import check_entry
 from aegis.guidelines.examples import harborline_example, sales_demo_extras
 from aegis.guidelines.rules import EntryDraft, Flag, GuidelineSet
 from aegis.models import metadata
+from aegis.time.pricing import ZERO_AMOUNT
 
 Row = dict[str, Any]
 
@@ -263,7 +264,9 @@ def _entry_rows(
         hour = 17 if plan.entry_date != calendar.A else 9
         created = local_instant(plan.entry_date, hour, 0) + timedelta(seconds=sequence % 3000)
 
-        rounded = billable_minutes(plan.minutes, rule) if plan.is_billable else 0
+        # Same as aegis.time.pricing.price: non-billable time keeps its rounded minutes and
+        # goes through the guidelines too; only its amount is zero.
+        rounded = billable_minutes(plan.minutes, rule)
         resolved = resolve_rate(
             rules[plan.timekeeper],
             RateQuery(
@@ -276,29 +279,27 @@ def _entry_rows(
                 default_rate=default_rates[plan.timekeeper],
             ),
         )
-        flags: list[Flag] = []
         final_minutes = rounded
         final_rate = resolved.rate
-        if plan.is_billable:
-            result = check_entry(
-                EntryDraft(
-                    narrative=plan.narrative,
-                    actual_minutes=plan.minutes,
-                    billable_minutes=rounded,
-                    timekeeper_class=tk_class,
-                    task_code=plan.task_code,
-                    activity_code=plan.activity_code,
-                    is_travel=plan.is_travel,
-                    rate=resolved.rate,
-                    entry_date=plan.entry_date,
-                    rounding=rule,
-                ),
-                guideline_sets[set_name],
-            )
-            flags = list(result.flags)
-            if plan.released:
-                final_minutes = result.final_billable_minutes
-                final_rate = to_rate(result.final_rate if result.final_rate is not None else resolved.rate)
+        result = check_entry(
+            EntryDraft(
+                narrative=plan.narrative,
+                actual_minutes=plan.minutes,
+                billable_minutes=rounded,
+                timekeeper_class=tk_class or "",
+                task_code=plan.task_code,
+                activity_code=plan.activity_code,
+                is_travel=plan.is_travel,
+                rate=resolved.rate,
+                entry_date=plan.entry_date,
+                rounding=rule,
+            ),
+            guideline_sets[set_name],
+        )
+        flags: list[Flag] = list(result.flags)
+        if plan.released:
+            final_minutes = result.final_billable_minutes
+            final_rate = to_rate(result.final_rate if result.final_rate is not None else resolved.rate)
 
         row: Row = {
             "entry_id": deterministic_uuid7(created, id_rng),
@@ -331,7 +332,7 @@ def _entry_rows(
             released_at = local_instant(plan.entry_date, 18, 0)
             row.update(
                 rate=final_rate,
-                amount=amount_for_minutes(final_minutes, final_rate),
+                amount=amount_for_minutes(final_minutes, final_rate) if plan.is_billable else ZERO_AMOUNT,
                 rate_source=resolved.source,
                 rounding=_rounding_json(rule),
                 released_at=released_at,
