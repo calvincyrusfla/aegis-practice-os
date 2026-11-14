@@ -357,15 +357,16 @@ def _story(doc: InvoiceDoc, width: float) -> list[Any]:
     totals: list[Any] = [Spacer(1, 10), _totals_box(doc, bool(expense_lines) or doc.expenses_total != 0)]
     if doc.split_note:
         totals += [Spacer(1, 6), _p(doc.split_note)]
-    story.append(KeepTogether(totals))
-
+    groups: list[list[Any]] = [totals]
     if doc.trust is not None:
-        story.append(KeepTogether(_trust_box(doc.trust)))
+        groups.append(list(_trust_box(doc.trust)))
     if doc.account is not None:
-        story.append(KeepTogether(_account_blocks(doc.account, width)))
+        groups.append(list(_account_blocks(doc.account, width)))
     if doc.remittance_lines:
-        story.append(KeepTogether([Spacer(1, 8), _p("Remittance", _HEADING),
-                                   _lines_block(doc.remittance_lines)]))
+        # Keep the remittance on the same page as the block before it.
+        groups[-1] = groups[-1] + [Spacer(1, 8), _p("Remittance", _HEADING),
+                                   _lines_block(doc.remittance_lines)]
+    story += [KeepTogether(g) for g in groups]
     return story
 
 

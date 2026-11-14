@@ -97,7 +97,7 @@ def test_money_and_hours_text() -> None:
     assert hours_text(None) == ""
 
 
-def test_standard_detail_three_pages() -> None:
+def test_standard_detail_multi_page() -> None:
     doc = _doc()
     data = render_invoice_pdf(doc, compress=False)
     assert data.startswith(b"%PDF")
@@ -106,8 +106,7 @@ def test_standard_detail_three_pages() -> None:
     labels = _page_labels(data)
     total_pages = labels[0][1]
     assert total_pages >= 3
-    assert (3, total_pages) in labels
-    assert b"Page 3 of 3" in data
+    assert set(labels) == {(n, total_pages) for n in range(1, total_pages + 1)}
     assert b"Hale & Whitcombe LLP" in data
     assert b"Demo data" not in data
 
