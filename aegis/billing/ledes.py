@@ -106,7 +106,7 @@ def clean_text(value: str) -> str:
     text = text.replace("|", "")
     while "[]" in text:
         text = text.replace("[]", "")
-    return text.strip()
+    return re.sub(r"\s+", " ", text).strip()
 
 
 def _amount(value: Decimal | int | str) -> str:

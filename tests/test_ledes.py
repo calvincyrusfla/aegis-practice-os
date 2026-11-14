@@ -217,12 +217,13 @@ def test_classification_mapping() -> None:
 
 
 def test_description_cleaning() -> None:
-    assert clean_text("  a|b\r\nc\nd [] e[]  ") == "ab c d  e"
+    assert clean_text("  a|b\r\nc\nd [] e[]  ") == "ab c d e"
+    assert clean_text("Draft motion | for judgment []\nsecond line") == "Draft motion for judgment second line"
     inv = _invoices()[1]
     inv.description = "Line one\nLine | two []"
     text = write_ledes_1998b([inv])
     assert validate_ledes_1998b(text) == []
-    assert parse_ledes_1998b(text)[0].description == "Line one Line  two"
+    assert parse_ledes_1998b(text)[0].description == "Line one Line two"
 
 
 def test_parse_rejects_malformed_file() -> None:
