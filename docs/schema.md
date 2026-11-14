@@ -1,8 +1,8 @@
-# Aegis core schema (migrations 0002 to 0004)
+# Aegis core schema (migrations 0002 to 0005)
 
 This document describes the tables created by migration `0002_core_schema`, the trust
 posting added by `0003_trust_posting` and the time capture tables added by
-`0004_time_capture`. The SQLAlchemy
+`0004_time_capture` and the billing tables added by `0005_billing`. The SQLAlchemy
 models in `aegis/models/` mirror it exactly.
 
 Common rules (see `docs/conventions.md`):
@@ -443,6 +443,101 @@ A unique partial index on `(user_id) WHERE state = 'RUNNING'` allows one running
 
 Index on `(firm_id, user_id, status, occurred_at)`.
 
+## Billing
+
+Added by `0005_billing`. All tables are firm-scoped with row-level security and the audit
+trigger. Enumerations are `VARCHAR` with `CHECK` constraints.
+
+### expenses
+
+| Column | Type | Rule |
+|--------|------|------|
+| expense_id | UUID | Primary key |
+| matter_id | UUID | References `matters` |
+| incurred_by | UUID | Optional, references `users` |
+| expense_date | DATE | Required |
+| description | TEXT | Required |
+| quantity | NUMERIC(10,2) | Default 1 |
+| unit_cost | NUMERIC(12,4) | Optional |
+| amount | NUMERIC(14,2) | At least 0 |
+| expense_code | VARCHAR(10) | Optional UTBMS E-code |
+| kind | VARCHAR | `HARD`, `SOFT` |
+| is_billable | BOOLEAN | Default true |
+| status | VARCHAR | `DRAFT`, `RELEASED`, `BILLED`, `WRITTEN_OFF`; default `DRAFT` |
+| receipt_ref | TEXT | Optional |
+| created_by | UUID | References `users` |
+| legacy_source, legacy_id | VARCHAR | Optional; unique per firm when `legacy_id` is set |
+
+The trigger `aegis_expense_guard()` refuses update or delete of a `BILLED` expense
+(`EXPENSE_BILLED`), delete of anything but a `DRAFT` expense (`EXPENSE_NOT_DRAFT`), and an
+insert, a change of `expense_date` or a change of status away from `DRAFT` dated in a locked
+period (`PERIOD_LOCKED`).
+
+### matter_billing_terms, matter_fee_milestones, matter_split_payers
+
+`matter_billing_terms` has one row per matter (primary key `matter_id`): `flat_fee_amount`,
+`flat_fee_bill_on` (`OPENING`, `COMPLETION`, `MILESTONES`), `hybrid_monthly_amount`,
+`hybrid_included_minutes`, `budget_amount`, `invoice_layout` (`STANDARD_DETAIL`,
+`SUMMARY_BY_TIMEKEEPER`; default `STANDARD_DETAIL`) and `trust_apply_consent` (`YES`, `NO`,
+`ASK`; default `NO`). The fee cap and contingency percent stay on `matters`.
+
+`matter_fee_milestones` lists the milestones of a flat fee: `description`, `amount`,
+`sequence`, `completed_on` and `billed_invoice_id`.
+
+`matter_split_payers` has primary key `(matter_id, client_id)`, `percent` (above 0, at most
+100) and `is_primary`. A deferred constraint trigger refuses a commit where the percents of a
+matter do not add up to 100.00 (`SPLIT_NOT_100`).
+
+### bill_runs, prebills, prebill_lines
+
+`bill_runs`: `name`, `period_start`, `cut_off`, `status` (`OPEN`, `FINALIZING`, `CLOSED`),
+`created_by`, `closed_at`; index on `(firm_id, cut_off)`.
+
+`prebills`: one per matter in a run (unique `(bill_run_id, matter_id)`); `state` (`BUILT`,
+`ATTORNEY_REVIEW`, `READY`, `HELD`, `FINALIZED`), `reviewer_id`, `fees_total`,
+`expenses_total`, `adjustments_total`, `total`, `flag_count`, `warnings` (JSONB, default
+`[]`), `reviewed_at`.
+
+`prebill_lines`: `source` (`TIME`, `EXPENSE`, `FLAT_FEE`, `HYBRID_FEE`, `ADJUSTMENT`) with
+exactly the matching `time_entry_id` or `expense_id` set, `line_date`, `description`,
+`quantity`, `rate`, `amount`, `included`, `writedown_amount` (at least 0, default 0),
+`writedown_reason` (`COURTESY`, `INEFFICIENCY`, `CLIENT_GUIDELINE`, `RATE_DISCOUNT`,
+`DUPLICATE`, `NON_BILLABLE_WORK`, `OTHER`; required when the write-down is above 0),
+`writedown_note`, `edited_description`, `flags` (JSONB) and `sort_order`.
+
+### invoices and invoice_lines
+
+`invoices`: `invoice_number` (VARCHAR(20), empty only while `DRAFT`; unique per firm),
+`bill_run_id`, `matter_id`, `bill_to_client_id`, `split_percent` (default 100),
+`invoice_date`, `due_date`, `period_start`, `period_end`, `status` (`DRAFT`, `ISSUED`,
+`SENT`, `VOID`), `fees_total`, `expenses_total`, `adjustments_total`, `total`, `layout`,
+`ledes_format`, `issued_at`, `issued_by`, `sent_at`, `sent_via` (`EMAIL`, `PORTAL`,
+`EBILLING`, `PRINT`), `void_at`, `void_reason`, `credit_of_invoice_id` and the legacy
+columns. A credit memo is an invoice with `credit_of_invoice_id` set and negative totals;
+totals can be negative only then.
+
+`invoice_lines`: `source` (`TIME`, `EXPENSE`, `FLAT_FEE`, `HYBRID_FEE`, `ADJUSTMENT`,
+`CREDIT`), `time_entry_id`, `expense_id`, `line_date`, `timekeeper_id`, `timekeeper_name`,
+`timekeeper_class`, `description`, `task_code`, `activity_code`, `expense_code`, `quantity`,
+`rate`, `amount`, `writedown_amount`, `sort_order`. Values are copied at issue time, so
+later edits elsewhere never change an invoice.
+
+The trigger `aegis_invoice_guard()` runs on both tables:
+
+| Case | Error code |
+|------|------------|
+| Delete of an invoice or line once the invoice is `ISSUED`, `SENT` or `VOID` | `INVOICE_ISSUED` |
+| Update of a non-draft invoice other than the status moving forward (`ISSUED` to `SENT`, `ISSUED` to `VOID`, `SENT` to `VOID`) and the `sent_at`, `sent_via`, `void_at`, `void_reason` fields | `INVOICE_ISSUED` |
+| Insert, update or delete of a line of a non-draft invoice | `INVOICE_ISSUED` |
+| Insert, or a change of status away from `DRAFT`, with `invoice_date` in a locked period | `PERIOD_LOCKED` |
+
+### invoice_number_counters
+
+Primary key `(firm_id, year)`, `last_number` default 1000. `aegis_next_invoice_number(firm,
+invoice_date)` is `SECURITY DEFINER`: it creates the counter row for the year if needed,
+locks it `FOR UPDATE`, adds one and returns `INV-YY-NNNN` (the first number is `INV-YY-1001`).
+Numbers are gapless and unique per firm and year, also under concurrent calls.
+
 ## Row-level security
 
 Every table except `firms` has `firm_id`, and row-level security is on for all of them. The
@@ -459,7 +554,10 @@ allows only SELECT and INSERT (append-only), and `trust_ledger_entries`,
 only SELECT. Since migration 0003, `aegis_app` cannot insert ledger rows directly: every
 trust movement goes through the posting functions, which `aegis_app` may execute.
 `trust_hold_periods` allows full read and write, and so do the six time capture tables from
-0004; the time entry guard trigger limits what may change.
+0004; the time entry guard trigger limits what may change. The billing tables from 0005 allow
+full read and write (the expense and invoice guards limit changes), except
+`invoice_number_counters`, which allows only SELECT: numbers come from
+`aegis_next_invoice_number`.
 
 ## Audit
 
@@ -467,7 +565,8 @@ A trigger on users, roles, user_roles, clients, client_contacts, parties, matter
 matter_parties, matter_team, ethical_walls, bank_accounts, accounting_periods,
 trust_ledger_entries and (since 0003) trust_hold_periods, trust_deposit_clearances and
 trust_disbursement_requests, and (since 0004) guideline_sets, client_billing_settings,
-rate_rules, time_entries, timers and activity_signals writes one `audit_log` row for every insert, update and delete. The row
+rate_rules, time_entries, timers and activity_signals, and (since 0005) the billing tables
+writes one `audit_log` row for every insert, update and delete. The row
 holds the table name, the primary key, the action, the old and new values (without
 `tax_id_encrypted`), the acting user from `app.user_id` and the reason from `app.reason`.
 The trigger runs with the rights of its owner so it can write to the log while row-level
@@ -478,5 +577,6 @@ security applies.
 `aegis_assert_period_open(firm, date)` raises an error starting with `PERIOD_LOCKED:` when a
 locked accounting period contains the date. A trigger on `trust_ledger_entries` calls it with
 the entry's `transaction_date` before every insert, and the time entry guard calls it with
-`entry_date` (see Time capture). Batch 1c adds the service that locks
+`entry_date` (see Time capture). The expense guard checks `expense_date` and the invoice
+guard checks `invoice_date` (see Billing). Batch 1c adds the service that locks
 periods and extends the check to other tables.

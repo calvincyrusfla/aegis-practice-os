@@ -3,6 +3,18 @@
 from __future__ import annotations
 
 from aegis.db import Base
+from aegis.models.billing import (
+    BillRun,
+    Expense,
+    Invoice,
+    InvoiceLine,
+    InvoiceNumberCounter,
+    MatterBillingTerms,
+    MatterFeeMilestone,
+    MatterSplitPayer,
+    Prebill,
+    PrebillLine,
+)
 from aegis.models.billing_setup import ClientBillingSettings, GuidelineSetRow, RateRuleRow
 from aegis.models.matters import EthicalWall, Matter, MatterParty, MatterTeamMember
 from aegis.models.parties import Client, ClientContact, Party
@@ -18,17 +30,27 @@ __all__ = [
     "ActivitySignal",
     "AuditLog",
     "BankAccount",
+    "BillRun",
     "Client",
     "ClientBillingSettings",
     "ClientContact",
     "EthicalWall",
+    "Expense",
     "Firm",
     "GuidelineSetRow",
+    "Invoice",
+    "InvoiceLine",
+    "InvoiceNumberCounter",
     "Matter",
+    "MatterBillingTerms",
+    "MatterFeeMilestone",
     "MatterParty",
+    "MatterSplitPayer",
     "MatterTeamMember",
     "MatterTrustBalance",
     "Party",
+    "Prebill",
+    "PrebillLine",
     "RateRuleRow",
     "Role",
     "TimeEntry",
