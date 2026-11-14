@@ -1,12 +1,13 @@
 """Demo data generator, part 1 (docs/demo-edition.md sections 4 to 6 and 10).
 
 Creates the firm, its 14 users with roles, the bank accounts, 45 clients with contacts, 90
-matters with teams, parties and the ethical wall.
+matters with teams, parties and the ethical wall, then the time data (aegis.demo.time_data):
+guideline sets, client billing settings, rate rules, time entries, suggestions and a timer.
 
 Added in later batches:
 - prospects and the conflict-search data of section 6.4 (intake)
 - evergreen retainer balances and all trust history
-- time entries, expenses, invoices, payments and bill runs
+- expenses, invoices, payments and bill runs
 - deadlines and the trial-date cascade
 - showcase situations S1 to S10 (section 8)
 - the single-row demo state (section 11)
@@ -23,6 +24,7 @@ from sqlalchemy import Engine, text
 from aegis.demo.clients import build_clients
 from aegis.demo.dates import DemoCalendar, default_anchor
 from aegis.demo.people import build_people
+from aegis.demo.time_data import build_time, write_time
 from aegis.models import metadata
 
 DEFAULT_SEED = 2026
@@ -49,6 +51,7 @@ def generate(engine: Engine, seed: int = DEFAULT_SEED, anchor: date | None = Non
     calendar = DemoCalendar(anchor)
     people = build_people(seed, calendar)
     clients = build_clients(seed, calendar, people)
+    time_data = build_time(seed, calendar, people, clients)
     counts: dict[str, int] = {}
 
     with engine.begin() as connection:
@@ -71,4 +74,5 @@ def generate(engine: Engine, seed: int = DEFAULT_SEED, anchor: date | None = Non
         _insert(connection, counts, "matter_parties", clients.matter_parties)
         _insert(connection, counts, "matter_team", clients.matter_team)
         _insert(connection, counts, "ethical_walls", clients.ethical_walls)
+        write_time(connection, counts, time_data)
     return GenerationSummary(seed=seed, anchor=anchor, counts=counts)

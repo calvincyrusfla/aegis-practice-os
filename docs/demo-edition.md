@@ -252,6 +252,27 @@ for 60% of them (first 60% by invoice number), the rest open.
 | Past deadlines | H to A−1 | 120 deadlines, all marked complete on or before their due date. |
 | Trial date (showcase S7) | First Monday on or after A+45 | Civil litigation matter; its dependent deadlines are computed from the trial date by the Sample rules (demo), which roll weekend dates to the next work day. |
 
+#### 7.3.1 How the generator stores time (`aegis/demo/time_data.py`)
+
+- **Guideline sets:** "Harborline Mutual Insurance" (`harborline_example()`) and "Firm standard"
+  (`sales_demo_extras()`, WARN rules only).
+- **Client billing settings:** one row per client. Harborline and its 4 insureds: 6 minutes up,
+  `LEDES_1998B`, the Harborline set. 8 other clients (seeded choice among commercial and
+  employment clients): 15 minutes up, 2 of them with a 15-minute minimum. Every other client:
+  6 minutes up with "Firm standard".
+- **Rate rules:** one FIRM rule per timekeeper (the standard rate of section 5.2, effective from
+  H) and no other rules in the base data. Rate increases arrive with a later showcase.
+- **Time entries:** source `DEMO`. Released entries (dated H to A−2) are released at 18:00 firm
+  time on their date by the timekeeper and carry rate, amount, `rate_source` and `rounding`;
+  `amount` is the amount for the final billable minutes (after guideline ADJUST results) at the
+  final rate. Drafts (A−1 and A) carry billable minutes and the guideline preview only. The four
+  showcase S4 entries are released with their BLOCK flags stored and the override reason
+  "Released before the Harborline guideline update".
+- **Suggestions and timer:** today's suggestions are `activity_signals` with status `OPEN`.
+  Eleanor Vance has one RUNNING timer on one of her matters, started at 09:12 on A firm time
+  (one hour before generation when generating earlier that day) with the narrative
+  "Prepare for client strategy call".
+
 ### 7.4 Open invoices and payments
 
 A/R ages by days since invoice date, buckets 0–30, 31–60, 61–90, 91–120, over 120.
