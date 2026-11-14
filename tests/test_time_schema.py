@@ -69,7 +69,9 @@ def insert_timer(session: Session, seed: Seed, state: str = "RUNNING") -> uuid.U
     value = session.execute(
         text(
             "INSERT INTO timers (firm_id, user_id, matter_id, state, started_at) "
-            "VALUES (:f, :u, :m, :state, CASE WHEN :state = 'RUNNING' THEN now() END) RETURNING timer_id"
+            "VALUES (:f, :u, :m, CAST(:state AS varchar), "
+            "CASE WHEN CAST(:state AS varchar) = 'RUNNING' THEN now() END) "
+            "RETURNING timer_id"
         ),
         {"f": seed.firm, "u": seed.user, "m": seed.matter, "state": state},
     ).scalar_one()

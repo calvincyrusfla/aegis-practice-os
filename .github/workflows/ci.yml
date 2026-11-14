@@ -107,4 +107,4 @@ jobs:
             echo "No tests/js directory yet; skipping"
             exit 0
           fi
-          node --test tests/js
+          node --test tests/js/*.test.mjs
