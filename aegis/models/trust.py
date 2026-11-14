@@ -72,6 +72,7 @@ class MatterTrustBalance(Base):
     __table_args__ = (
         CheckConstraint("balance >= 0", name="balance"),
         CheckConstraint("cleared_balance >= 0 AND cleared_balance <= balance", name="cleared_balance_range"),
+        CheckConstraint("pending_amount >= 0", name="pending_amount"),
         Index("matter_trust_balances_firm_bank_idx", "firm_id", "bank_account_id"),
     )
 
@@ -80,6 +81,8 @@ class MatterTrustBalance(Base):
     bank_account_id: Mapped[uuid.UUID] = fk("bank_accounts.bank_account_id")
     balance: Mapped[Decimal] = mapped_column(Numeric(14, 2), server_default=text("0"))
     cleared_balance: Mapped[Decimal] = mapped_column(Numeric(14, 2), server_default=text("0"))
+    # Sum of PENDING disbursement requests. Available = cleared_balance - pending_amount.
+    pending_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), server_default=text("0"))
     updated_at: Mapped[datetime] = updated_at_col()
 
     matter: Mapped[Matter] = relationship(back_populates="trust_balance")

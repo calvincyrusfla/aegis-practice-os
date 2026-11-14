@@ -167,11 +167,32 @@ def test_inserting_another_firms_row_is_rejected(db_session: Session) -> None:
             {"f": b.firm},
         )
     with rejected(db_session, "row-level security"):
-        insert_entry(db_session, b)
-    with rejected(db_session, "row-level security"):
         db_session.execute(text("UPDATE clients SET firm_id = :f"), {"f": b.firm})
     # Its own firm still works.
+    db_session.execute(
+        text(
+            "INSERT INTO clients (firm_id, client_number, client_type, legal_name, status) "
+            "VALUES (:f, 'CL-2026-0002', 'INDIVIDUAL', 'Synthetic Person', 'ACTIVE')"
+        ),
+        {"f": a.firm},
+    )
+    assert _count(db_session, "clients") == 2
+
+
+def test_app_role_cannot_insert_ledger_rows_directly(db_session: Session) -> None:
+    """Since migration 0003 every trust movement goes through the posting functions."""
+    a = seed_firm(db_session, "Firm A")
+    b = seed_firm(db_session, "Firm B")
+    as_firm(db_session, a.firm, a.user)
+    with rejected(db_session, "permission denied"):
+        insert_entry(db_session, a, amount="25.00", running_balance="125.00")
+    with rejected(db_session, "permission denied"):
+        insert_entry(db_session, b)
+    assert _count(db_session, "trust_ledger_entries") == 1
+    # The owner (migrations, fixtures) still can.
+    as_admin(db_session)
     insert_entry(db_session, a, amount="25.00", running_balance="125.00")
+    as_firm(db_session, a.firm, a.user)
     assert _count(db_session, "trust_ledger_entries") == 2
 
 
@@ -185,6 +206,10 @@ def test_app_role_cannot_change_ledger_or_audit_rows(db_session: Session) -> Non
         "DELETE FROM audit_log",
         "UPDATE matter_trust_balances SET balance = 10",
         "DELETE FROM matter_trust_balances",
+        "UPDATE trust_deposit_clearances SET cleared_at = now()",
+        "DELETE FROM trust_deposit_clearances",
+        "UPDATE trust_disbursement_requests SET status = 'APPROVED'",
+        "DELETE FROM trust_disbursement_requests",
     ):
         with rejected(db_session, "permission denied"):
             db_session.execute(text(statement))

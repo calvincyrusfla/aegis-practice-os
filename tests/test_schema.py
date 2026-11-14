@@ -40,8 +40,12 @@ def test_metadata_has_every_core_table() -> None:
         "bank_accounts",
         "matter_trust_balances",
         "trust_ledger_entries",
+        "trust_hold_periods",
+        "trust_deposit_clearances",
+        "trust_disbursement_requests",
     }
     assert expected <= set(metadata.tables)
+    assert "pending_amount" in metadata.tables["matter_trust_balances"].c
     for name in expected - {"firms"}:
         assert "firm_id" in metadata.tables[name].c, name
 
@@ -55,6 +59,21 @@ def test_upgrade_downgrade_upgrade(pg_admin_url: str) -> None:
             connection.execute(text(f'CREATE DATABASE "{name}"'))
         url = make_url(pg_admin_url).set(database=name).render_as_string(hide_password=False)
         try:
+            upgrade_head(url)
+            command.downgrade(alembic_config(url), "0002")
+            engine = make_engine(url)
+            try:
+                with engine.connect() as connection:
+                    inspector = inspect(connection)
+                    assert "trust_disbursement_requests" not in inspector.get_table_names()
+                    columns = {c["name"] for c in inspector.get_columns("matter_trust_balances")}
+                    assert "pending_amount" not in columns
+                    gone = connection.execute(
+                        text("SELECT to_regprocedure('aegis_trust_reverse(uuid, text)')")
+                    ).scalar_one()
+                    assert gone is None
+            finally:
+                engine.dispose()
             upgrade_head(url)
             command.downgrade(alembic_config(url), "0001")
             engine = make_engine(url)
@@ -150,17 +169,29 @@ def test_numbers_are_unique_per_firm_not_globally(db_session: Session) -> None:
 @pytest.mark.db
 def test_trust_balance_cannot_go_below_zero(db_session: Session) -> None:
     seed = seed_firm(db_session, "Firm A")
+    params = {"m": seed.matter, "f": seed.firm, "b": seed.bank}
     db_session.execute(
         text("INSERT INTO matter_trust_balances (matter_id, firm_id, bank_account_id) VALUES (:m, :f, :b)"),
-        {"m": seed.matter, "f": seed.firm, "b": seed.bank},
+        params,
     )
+    # Other tests commit balances on the shared database, so every statement names the matter.
+    where = " WHERE matter_id = :m"
     with pytest.raises(IntegrityError), db_session.begin_nested():
-        db_session.execute(text("UPDATE matter_trust_balances SET balance = -0.01"))
+        db_session.execute(text("UPDATE matter_trust_balances SET balance = -0.01" + where), params)
     with pytest.raises(IntegrityError), db_session.begin_nested():
-        db_session.execute(text("UPDATE matter_trust_balances SET balance = 50, cleared_balance = 60"))
-    db_session.execute(text("UPDATE matter_trust_balances SET balance = 50, cleared_balance = 40"))
-    balance = db_session.execute(text("SELECT balance FROM matter_trust_balances")).scalar_one()
-    assert balance == Decimal("50.00")
+        db_session.execute(
+            text("UPDATE matter_trust_balances SET balance = 50, cleared_balance = 60" + where), params
+        )
+    with pytest.raises(IntegrityError), db_session.begin_nested():
+        db_session.execute(text("UPDATE matter_trust_balances SET pending_amount = -1" + where), params)
+    db_session.execute(
+        text("UPDATE matter_trust_balances SET balance = 50, cleared_balance = 40" + where), params
+    )
+    row = db_session.execute(
+        text("SELECT balance, pending_amount FROM matter_trust_balances" + where), params
+    ).one()
+    assert row.balance == Decimal("50.00")
+    assert row.pending_amount == Decimal("0.00")
 
 
 @pytest.mark.db
