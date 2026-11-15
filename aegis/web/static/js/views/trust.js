@@ -11,7 +11,9 @@ import {
   filterMatters,
   isBelowMinimum,
   isSelfApproval,
+  joinPresent,
   parseTrustHash,
+  presentText,
   totalsOf,
   trustHash,
 } from '../trust/trust-model.js';
@@ -461,7 +463,7 @@ export async function render(container, ctx) {
       h('td', { class: 'trust__nowrap' }, date(r.requested_at)),
       h('td', { class: 'trust__nowrap trust__mono' }, r.matter_number),
       h('td', {}, REQUEST_TYPE_LABELS[r.entry_type] ?? r.entry_type),
-      h('td', { class: 'trust__wrap' }, r.payee + ' — ' + r.memo),
+      h('td', { class: 'trust__wrap' }, joinPresent([r.payee, r.memo])),
       h('td', { class: 'trust__num' }, money(r.amount)),
       h('td', { class: 'trust__wrap' }, r.requested_by_name),
       h('td', {}, decision),
@@ -483,10 +485,16 @@ export async function render(container, ctx) {
     if (alive && state.tab === 'approvals') showApprovals();
   }
 
+  function approveText(r) {
+    const by = presentText(r.requested_by_name);
+    const where = joinPresent([r.matter_number, by ? 'requested by ' + by : ''], ', ');
+    return joinPresent([r.memo, where ? '(' + where + ').' : '', 'This posts to the ledger.'], ' ');
+  }
+
   async function approve(r) {
     const { confirmed } = await confirmDialog({
-      title: 'Approve ' + money(r.amount) + ' to ' + r.payee + '?',
-      body: r.memo + ' (' + r.matter_number + ', requested by ' + r.requested_by_name + '). This posts to the ledger.',
+      title: 'Approve ' + money(r.amount) + ' to ' + (presentText(r.payee) || 'the payee') + '?',
+      body: approveText(r),
       confirmLabel: 'Approve',
     });
     if (confirmed && alive) await decide(r, 'approve', '');
@@ -494,7 +502,7 @@ export async function render(container, ctx) {
 
   async function reject(r) {
     const { confirmed, reason } = await confirmDialog({
-      title: 'Reject ' + money(r.amount) + ' to ' + r.payee + '?',
+      title: 'Reject ' + money(r.amount) + ' to ' + (presentText(r.payee) || 'the payee') + '?',
       body: 'Say why. The requester sees the note.',
       confirmLabel: 'Reject',
       requireReason: true,

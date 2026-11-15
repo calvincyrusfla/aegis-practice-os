@@ -9,10 +9,13 @@ import {
   REQUEST_TYPE_LABELS,
   availableAmount,
   errorText,
+  joinPresent,
   ledgerRow,
+  presentText,
   requestResultText,
   validateDeposit,
   validateRequest,
+  whoText,
 } from './trust-model.js';
 
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
@@ -222,7 +225,7 @@ export async function renderLedgerPanel(container, ctx, options = {}) {
       h(
         'div',
         {},
-        h('h2', { id: 'trust-ledger-title' }, ledger.matter_number + ' · ' + ledger.title),
+        h('h2', { id: 'trust-ledger-title' }, joinPresent([ledger.matter_number, ledger.title], ' · ')),
       ),
       h('div', { class: 'trust__actions' }, actions),
     );
@@ -286,7 +289,7 @@ export async function renderLedgerPanel(container, ctx, options = {}) {
     }
     if (row.reverses) {
       const other = byId.get(row.reverses);
-      bits.push(h('span', { class: 'pill' }, 'Reverses ' + (other ? date(other.transaction_date) + ' ' + (other.memo ?? '') : 'an earlier entry')));
+      bits.push(h('span', { class: 'pill' }, 'Reverses ' + (other ? joinPresent([date(other.transaction_date), other.memo], ' ') : 'an earlier entry')));
     }
     return h('td', {}, bits);
   }
@@ -299,13 +302,12 @@ export async function renderLedgerPanel(container, ctx, options = {}) {
     if (row.canReverse && can('trust_approve_disbursement')) {
       buttons.push(h('button', { type: 'button', class: 'button', onclick: () => reverseDialog(entry) }, 'Reverse'));
     }
-    const who = [entry.payor_payee, entry.memo, entry.reference ? 'Ref ' + entry.reference : null].filter(Boolean);
     return h(
       'tr',
       { class: row.state === 'reversed' ? 'trust__row--reversed' : null },
       h('td', { class: 'trust__nowrap' }, date(entry.transaction_date)),
-      h('td', {}, row.label + (entry.method ? ' · ' + entry.method : '')),
-      h('td', { class: 'trust__wrap' }, who.join(' — ')),
+      h('td', {}, joinPresent([row.label, entry.method], ' · ')),
+      h('td', { class: 'trust__wrap' }, whoText(entry)),
       h('td', { class: 'trust__num' }, row.sign + money(row.amount)),
       h('td', { class: 'trust__num' }, row.running === null ? '' : money(row.running)),
       statusCell(row, entry, byId),
@@ -354,7 +356,7 @@ export async function renderLedgerPanel(container, ctx, options = {}) {
     const ok = await formDialog({
       title: 'Mark deposit cleared',
       intro:
-        'Confirm the bank has released ' + money(entry.amount) + ' from ' + (entry.payor_payee ?? 'the payor') + '. It becomes available to use.',
+        'Confirm the bank has released ' + money(entry.amount) + ' from ' + (presentText(entry.payor_payee) || 'the payor') + '. It becomes available to use.',
       submitLabel: 'Mark cleared',
       fields: [],
       submit: () => ctx.api.post('/api/trust/entries/' + encodeURIComponent(entry.entry_id) + '/clear', {}),
@@ -404,7 +406,7 @@ export async function renderLedgerPanel(container, ctx, options = {}) {
     const ok = await formDialog({
       title: 'Reverse this entry',
       intro:
-        'Posts a reversal naming the original ' + (entry.memo ?? 'entry') + ' of ' + money(entry.amount) + '. The original is never edited.',
+        'Posts a reversal naming the original ' + (presentText(entry.memo) || 'entry') + ' of ' + money(entry.amount) + '. The original is never edited.',
       submitLabel: 'Reverse entry',
       fields: [{ name: 'reason', label: 'Reason (at least 10 characters)', kind: 'textarea', required: true }],
       validate: (v) => (v.reason.trim().length < 10 ? ['Give a reason of at least 10 characters.'] : []),

@@ -43,14 +43,36 @@ export function availableAmount(cleared, pending) {
   return centsToString(toCents(cleared ?? '0') - toCents(pending ?? '0'));
 }
 
-/** True for an evergreen matter whose balance is under 5,000.00. */
+/**
+ * True for an evergreen matter whose cleared balance is under 5,000.00. Only cleared money can be used,
+ * so an uncleared check does not count towards the minimum.
+ */
 export function isBelowMinimum(matter) {
   if (!matter || !matter.evergreen) return false;
+  if (matter.cleared_balance === null || matter.cleared_balance === undefined) return false;
   try {
-    return toCents(matter.balance) < EVERGREEN_MINIMUM_CENTS;
+    return toCents(matter.cleared_balance) < EVERGREEN_MINIMUM_CENTS;
   } catch {
     return false;
   }
+}
+
+/** A value as display text, or '' when it is missing: null, undefined, blank, 'None' or 'null'. */
+export function presentText(value) {
+  if (value === null || value === undefined) return '';
+  const text = String(value).trim();
+  return text === '' || text === 'None' || text === 'null' || text === 'undefined' ? '' : text;
+}
+
+/** The present parts joined with sep; missing parts are left out. */
+export function joinPresent(parts, sep = ' — ') {
+  return (parts ?? []).map(presentText).filter(Boolean).join(sep);
+}
+
+/** The ledger's Who / what text: payor or payee, memo and reference, skipping the missing ones. */
+export function whoText(entry) {
+  const reference = presentText(entry?.reference);
+  return joinPresent([entry?.payor_payee, entry?.memo, reference ? 'Ref ' + reference : '']);
 }
 
 /** Matters of one bank account, or all of them when accountId is empty. */

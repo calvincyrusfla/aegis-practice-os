@@ -7,15 +7,18 @@ import {
   filterMatters,
   isBelowMinimum,
   isSelfApproval,
+  joinPresent,
   ledgerRow,
   parseCents,
   parseTrustHash,
+  presentText,
   rejectionNoteOk,
   requestResultText,
   totalsOf,
   trustHash,
   validateDeposit,
   validateRequest,
+  whoText,
 } from '../../aegis/web/static/js/trust/trust-model.js';
 
 test('availableAmount is cleared minus pending', () => {
@@ -23,11 +26,27 @@ test('availableAmount is cleared minus pending', () => {
   assert.equal(availableAmount('0.10', '0.30'), '-0.20');
 });
 
-test('isBelowMinimum needs evergreen and a balance under 5000.00', () => {
-  assert.equal(isBelowMinimum({ evergreen: true, balance: '4999.99' }), true);
-  assert.equal(isBelowMinimum({ evergreen: true, balance: '5000.00' }), false);
-  assert.equal(isBelowMinimum({ evergreen: false, balance: '10.00' }), false);
+test('isBelowMinimum needs evergreen and a cleared balance under 5000.00', () => {
+  assert.equal(isBelowMinimum({ evergreen: true, balance: '4999.99', cleared_balance: '4999.99' }), true);
+  assert.equal(isBelowMinimum({ evergreen: true, balance: '5000.00', cleared_balance: '5000.00' }), false);
+  assert.equal(isBelowMinimum({ evergreen: false, balance: '10.00', cleared_balance: '10.00' }), false);
   assert.equal(isBelowMinimum(null), false);
+  // Demo matter 2025-0002-001: most of the money is a 7,500.00 check that has not cleared.
+  assert.equal(isBelowMinimum({ evergreen: true, balance: '9350.00', cleared_balance: '1850.00' }), true);
+  assert.equal(isBelowMinimum({ evergreen: true, balance: '3200.00', cleared_balance: '3200.00' }), true);
+  assert.equal(isBelowMinimum({ evergreen: true, balance: '640.00', cleared_balance: '640.00' }), true);
+  assert.equal(isBelowMinimum({ evergreen: true, balance: '4000.00', cleared_balance: '6000.00' }), false);
+});
+
+test('whoText skips a missing payor, memo or reference', () => {
+  assert.equal(whoText({ payor_payee: 'Acme Corp', memo: 'Retainer', reference: '1042' }), 'Acme Corp — Retainer — Ref 1042');
+  assert.equal(whoText({ payor_payee: null, memo: 'Retainer', reference: null }), 'Retainer');
+  assert.equal(whoText({ payor_payee: 'None', memo: '', reference: undefined }), '');
+  assert.equal(whoText({ memo: 'Fee', reference: 'None' }), 'Fee');
+  assert.equal(whoText(null), '');
+  assert.equal(presentText('None'), '');
+  assert.equal(presentText(' x '), 'x');
+  assert.equal(joinPresent(['a', null, 'null', 'b'], ' · '), 'a · b');
 });
 
 test('filterMatters and totalsOf', () => {
