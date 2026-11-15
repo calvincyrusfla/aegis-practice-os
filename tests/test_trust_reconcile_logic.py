@@ -69,7 +69,10 @@ def test_outstanding_deposit_and_check_reconcile_to_zero() -> None:
 
 def test_missing_ledger_entry_shows_difference_and_names_line() -> None:
     ledger = [item(1, "1000.00", date(2026, 3, 2), ref="WIRE 1")]
-    lines = [line(1, "1000.00", date(2026, 3, 2), "WIRE 1"), line(2, "250.00", date(2026, 3, 9), desc="Mystery deposit")]
+    lines = [
+        line(1, "1000.00", date(2026, 3, 2), "WIRE 1"),
+        line(2, "250.00", date(2026, 3, 9), desc="Mystery deposit"),
+    ]
     matching = match_lines(ledger, lines, END)
     result = three_way(END, Decimal("1250.00"), ledger, matching)
     assert result.difference == Decimal("250.00")

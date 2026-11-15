@@ -1,4 +1,4 @@
-"""Demo trust history: evergreen retainers paid from trust, estates, closed matters, showcases S2/S3/S5/S10."""
+"""Demo trust history: evergreen retainers paid from trust, estates, closed matters, showcases."""
 
 from __future__ import annotations
 
@@ -179,7 +179,10 @@ def _check_showcases(engine: Engine, calendar: DemoCalendar) -> None:
 
 
 def _check_trust_payments(engine: Engine) -> None:
-    assert _rows(engine, "SELECT invoice_number FROM invoices WHERE aegis_invoice_balance(invoice_id) < 0") == []
+    assert (
+        _rows(engine, "SELECT invoice_number FROM invoices WHERE aegis_invoice_balance(invoice_id) < 0")
+        == []
+    )
     trust_payments = _rows(
         engine,
         "SELECT p.payment_id, p.trust_entry_id, p.amount, e.amount, e.entry_type, e.matter_id, i.matter_id,"

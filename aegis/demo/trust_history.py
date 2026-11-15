@@ -288,7 +288,9 @@ class _Book:
             cleared=method == "WIRE",
         )
 
-    def apply_invoice(self, matter: Row, bank_id: uuid.UUID, invoice: Row, amount: Decimal, day: date) -> None:
+    def apply_invoice(
+        self, matter: Row, bank_id: uuid.UUID, invoice: Row, amount: Decimal, day: date
+    ) -> None:
         number = invoice["invoice_number"]
         entry = self.post(
             matter,
@@ -486,7 +488,9 @@ def build_trust_history(
     )
 
     matters = sorted(clients.matters, key=lambda m: m["matter_number"])
-    consent = {t["matter_id"] for t in billing_setup.matter_billing_terms if t["trust_apply_consent"] == "YES"}
+    consent = {
+        t["matter_id"] for t in billing_setup.matter_billing_terms if t["trust_apply_consent"] == "YES"
+    }
     run_invoices: dict[uuid.UUID, list[Row]] = {}
     for invoice in sorted(
         history.invoices, key=lambda i: (i["invoice_date"], i["invoice_number"], str(i["invoice_id"]))
