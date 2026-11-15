@@ -56,23 +56,47 @@ def _plans() -> tuple[list[Any], list[Any]]:
 def test_entries_match_plan(generated: Engine) -> None:
     plans, _ = _plans()
     initials = {user_id: init for init, user_id in build_people(SEED, CALENDAR).user_ids.items()}
+    # The fee-cap matter is thinned on purpose, so its count differs from the plan's.
+    cap_number = _rows(generated, "SELECT matter_number FROM matters WHERE fee_cap_amount IS NOT NULL")[0][0]
+    plans = [p for p in plans if p.matter != cap_number]
     expected = Counter((p.timekeeper, p.entry_date) for p in plans)
     actual = Counter(
         (initials[user_id], day)
-        for user_id, day in _rows(generated, "SELECT timekeeper_id, entry_date FROM time_entries")
+        for user_id, day in _rows(
+            generated,
+            "SELECT t.timekeeper_id, t.entry_date FROM time_entries t JOIN matters m USING (matter_id)"
+            f" WHERE m.matter_number <> '{cap_number}'",
+        )
     )
     assert actual == expected
-    released = _rows(generated, "SELECT count(*) FROM time_entries WHERE status = 'RELEASED'")[0][0]
+    released_sql = (
+        "SELECT count(*) FROM time_entries t JOIN matters m USING (matter_id)"
+        f" WHERE m.matter_number <> '{cap_number}' AND t.status IN ('RELEASED', 'BILLED')"
+    )
+    released = _rows(generated, released_sql)[0][0]
     assert released == sum(1 for p in plans if p.released)
-    drafts = _rows(generated, "SELECT count(*) FROM time_entries WHERE status = 'DRAFT'")[0][0]
+    drafts_sql = (
+        "SELECT count(*) FROM time_entries t JOIN matters m USING (matter_id)"
+        f" WHERE m.matter_number <> '{cap_number}' AND t.status = 'DRAFT'"
+    )
+    drafts = _rows(generated, drafts_sql)[0][0]
     assert drafts == sum(1 for p in plans if not p.released)
+
+
+def test_fee_cap_released_fees(generated: Engine) -> None:
+    rows = _rows(
+        generated,
+        "SELECT sum(t.amount) FROM time_entries t JOIN matters m USING (matter_id)"
+        " WHERE m.fee_cap_amount IS NOT NULL AND t.status IN ('RELEASED', 'BILLED')",
+    )
+    assert rows == [(Decimal("23500.00"),)]
 
 
 def test_amount_consistency(generated: Engine) -> None:
     rows = _rows(
         generated,
         "SELECT billable_minutes, rate, amount, rate_source, rounding, is_billable FROM time_entries"
-        " WHERE status = 'RELEASED'",
+        " WHERE status IN ('RELEASED', 'BILLED')",
     )
     assert rows
     non_billable_minutes: list[int] = []
@@ -132,7 +156,7 @@ def test_s4_entries(generated: Engine) -> None:
     )
     assert len(rows) == 4
     for status, reason, flags in rows:
-        assert status == "RELEASED"
+        assert status in ("RELEASED", "BILLED")
         assert reason == S4_OVERRIDE_REASON
         assert any(f["severity"] == "BLOCK" for f in flags)
 
@@ -147,7 +171,7 @@ def test_running_timer(generated: Engine) -> None:
 
 def test_determinism_and_reset_time(pg_admin_url: str) -> None:
     dump = (
-        "SELECT entry_id, matter_id, entry_date, billable_minutes, rate, amount, narrative"
+        "SELECT entry_id, matter_id, entry_date, billable_minutes, rate, amount, narrative, status"
         " FROM time_entries ORDER BY entry_id"
     )
     with fresh_engine(pg_admin_url) as first, fresh_engine(pg_admin_url) as second:
