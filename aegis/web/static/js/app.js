@@ -41,8 +41,8 @@ export const SECTIONS = [
     id: 'billing',
     label: 'Billing',
     anyOf: ['review_prebills'],
-    contains: 'Prebills, bill runs, invoices and payments.',
-    arrives: 'Arrives in batch 5',
+    contains: 'Bill runs with their pre-bill board, pre-bill review, finalizing and invoices.',
+    arrives: 'Available now',
   },
   {
     id: 'trust',
