@@ -68,7 +68,16 @@ def lock_period(
     """Lock a month. Needs ``lock_periods`` and a reason of at least 10 characters."""
     require_permission(session, user_id, Permission.lock_periods, is_demo, "lock an accounting period")
     cleaned = _check_reason(reason, "lock an accounting period")
-    period = ensure_period(session, _firm(session), year, month)
+    firm_id = _firm(session)
+    _, last_day = period_bounds(year, month)
+    try:
+        session.execute(text("SELECT aegis_assert_trust_reconciled(:f, :d)"), {"f": firm_id, "d": last_day})
+    except DBAPIError as exc:
+        error = from_db_message(str(exc.orig))
+        if error is None:
+            raise
+        raise error from exc
+    period = ensure_period(session, firm_id, year, month)
     with with_reason(session, cleaned):
         session.execute(
             text("UPDATE accounting_periods SET locked_at = now(), locked_by = :u WHERE period_id = :p"),

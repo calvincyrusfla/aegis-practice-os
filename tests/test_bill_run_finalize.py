@@ -431,6 +431,102 @@ def test_an_associate_cannot_finalize(world: dict[str, Any], sign_in: Callable[[
     assert {r["state"] for r in states} == {"READY"}
 
 
+def _sign_off_trust_through(world: dict[str, Any], start: date, end: date) -> None:
+    """Sign off a reconciliation for the month for every trust account with ledger activity up to its end.
+
+    Trust rule 15 refuses to lock a month otherwise. The statement carries every ledger entry not yet on
+    an earlier statement, posted the same day (or the first day of the month, for older ones).
+    """
+    engine: Engine = world["engine"]
+    params = {"f": world["firm_id"], "start": start, "end": end}
+    with engine.begin() as connection:
+        connection.execute(text("SELECT set_config('app.reason', 'Finalize test setup', true)"))
+        accounts = (
+            connection.execute(
+                text(
+                    "SELECT b.bank_account_id FROM bank_accounts b WHERE b.firm_id = :f AND b.kind = 'TRUST' "
+                    "AND EXISTS (SELECT 1 FROM trust_ledger_entries e WHERE e.bank_account_id = "
+                    "b.bank_account_id AND e.transaction_date <= :end)"
+                ),
+                params,
+            )
+            .scalars()
+            .all()
+        )
+        for account in accounts:
+            opening = connection.execute(
+                text(
+                    "SELECT closing_balance FROM bank_statements WHERE bank_account_id = :b "
+                    "AND period_end < :start ORDER BY period_end DESC LIMIT 1"
+                ),
+                {"b": account, "start": start},
+            ).scalar_one_or_none() or Decimal("0.00")
+            entries = (
+                connection.execute(
+                    text(
+                        "SELECT e.entry_id, e.amount, e.transaction_date FROM trust_ledger_entries e "
+                        "WHERE e.bank_account_id = :b AND e.transaction_date <= :end AND e.amount <> 0 "
+                        "AND NOT EXISTS (SELECT 1 FROM bank_statement_lines l "
+                        "WHERE l.matched_entry_id = e.entry_id) ORDER BY e.transaction_date, e.entry_id"
+                    ),
+                    {"b": account, "end": end},
+                )
+                .mappings()
+                .all()
+            )
+            closing = opening + sum((e["amount"] for e in entries), Decimal("0.00"))
+            statement = connection.execute(
+                text(
+                    "INSERT INTO bank_statements (firm_id, bank_account_id, period_start, period_end, "
+                    "opening_balance, closing_balance, source, created_by) "
+                    "VALUES (:f, :b, :start, :end, :o, :c, 'SIMULATED', :u) RETURNING statement_id"
+                ),
+                {**params, "b": account, "o": opening, "c": closing, "u": world["eleanor"]},
+            ).scalar_one()
+            if entries:
+                connection.execute(
+                    text(
+                        "INSERT INTO bank_statement_lines (firm_id, statement_id, posted_on, amount, "
+                        "description, matched_entry_id) VALUES (:f, :s, :on, :a, 'Synthetic line', :e)"
+                    ),
+                    [
+                        {
+                            "f": world["firm_id"],
+                            "s": statement,
+                            "on": max(e["transaction_date"], start),
+                            "a": e["amount"],
+                            "e": e["entry_id"],
+                        }
+                        for e in entries
+                    ],
+                )
+            journal = connection.execute(
+                text(
+                    "SELECT COALESCE(sum(amount), 0) FROM trust_ledger_entries "
+                    "WHERE bank_account_id = :b AND transaction_date <= :end"
+                ),
+                {"b": account, "end": end},
+            ).scalar_one()
+            connection.execute(
+                text(
+                    "INSERT INTO trust_reconciliations (firm_id, bank_account_id, period_end, statement_id, "
+                    "bank_balance, outstanding_deposits, outstanding_checks, adjusted_bank_balance, "
+                    "journal_balance, client_ledger_total, difference, status, signed_off_by, "
+                    "signed_off_at, created_by) VALUES (:f, :b, :end, :s, :c, 0, 0, :c, :j, :j, :d, "
+                    "'SIGNED_OFF', :u, now(), :u)"
+                ),
+                {
+                    **params,
+                    "b": account,
+                    "s": statement,
+                    "c": closing,
+                    "j": journal,
+                    "d": abs(closing - journal),
+                    "u": world["eleanor"],
+                },
+            )
+
+
 def test_a_locked_cut_off_month_refuses_and_changes_nothing(
     world: dict[str, Any], sign_in: Callable[[str], TestClient]
 ) -> None:
@@ -443,6 +539,7 @@ def test_a_locked_cut_off_month_refuses_and_changes_nothing(
     counter_before = _scalar(engine, counter_sql, f=world["firm_id"])
     client = sign_in("Hannah Kerr")
 
+    _sign_off_trust_through(world, PERIOD_START, date(2026, 11, 30))
     with firm_session(engine, world["firm_id"], world["eleanor"]) as session:
         lock_period(session, world["eleanor"], 2026, 11, "Month end close for the test", True)
     try:
