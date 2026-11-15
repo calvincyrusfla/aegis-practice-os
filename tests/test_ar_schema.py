@@ -624,6 +624,13 @@ def test_locked_period_rejects_receivables(db_session: Session) -> None:
             on=october,
         )
     november = date(2026, 11, 2)
+    run(
+        db_session,
+        "UPDATE invoice_disputes SET status = 'RESOLVED', resolved_on = :on, resolution = 'Agreed' "
+        "WHERE dispute_id = :d",
+        d=dispute,
+        on=november,
+    )
     apply(db_session, seed, payment, invoice, "10.00", on=november)
     adjust(db_session, seed, invoice, "10.00", on=november)
     remind(db_session, seed, invoice, 1, on=november)
