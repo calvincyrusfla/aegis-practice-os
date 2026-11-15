@@ -6,10 +6,12 @@ Docs/demo-edition.md sections 5.3, 6.3 and 7.3. Rows are priced with the pure li
 
 from __future__ import annotations
 
+import math
 import random
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -19,10 +21,12 @@ from aegis.billing.rates import RateQuery, RateRule, resolve_rate
 from aegis.core.money import amount_for_minutes, to_rate
 from aegis.core.timeunits import RoundingRule, billable_minutes
 from aegis.demo.clients import COMMERCIAL, EMPLOYMENT, HARBORLINE, ClientsData
-from aegis.demo.dates import FIRM_TIMEZONE, DemoCalendar, local_instant
+from aegis.demo.dates import FIRM_TIMEZONE, DemoCalendar, local_instant, work_days
 from aegis.demo.ids import deterministic_uuid7, module_rng
 from aegis.demo.people import PEOPLE, TIMEKEEPER_CLASS_BY_ROLE, PeopleData
 from aegis.demo.time_patterns import (
+    CIVIL,
+    TEMPLATES,
     EntryPlan,
     MatterInfo,
     TimekeeperInfo,
@@ -45,6 +49,13 @@ TIMER_USER = "EV"
 LONGER_ROUNDING_CLIENTS = 8
 MINIMUM_ROUNDING_CLIENTS = 2
 FIRM_RULE = RoundingRule(6, "up", 0)
+
+# Showcase S1 (docs/demo-edition.md section 8): released fees on the fee-cap matter at A.
+FEE_CAP_RELEASED_TOTAL = Decimal("23500.00")
+FEE_CAP_THIN_STEP = Decimal("21000.00")
+FEE_CAP_KEEP_LIMIT = Decimal("22000.00")
+FEE_CAP_FILL_MINUTES = tuple(range(6, 241, 6))
+FEE_CAP_MAX_FILL_ROWS = 6
 
 WRITE_ORDER = (
     "guideline_sets",
@@ -416,6 +427,147 @@ def _timer_rows(
     ]
 
 
+_Candidate = tuple[str, int, int]  # (timekeeper, billable minutes, amount in cents)
+
+
+def _cents(amount: Decimal) -> int:
+    return int(amount.scaleb(2))
+
+
+def _up_to_four(target: int, candidates: list[_Candidate]) -> list[_Candidate] | None:
+    """Fewest candidates (1 to 4, repeats allowed) whose amounts add up to ``target`` cents."""
+    if target <= 0:
+        return None
+    singles: dict[int, _Candidate] = {}
+    for candidate in candidates:
+        singles.setdefault(candidate[2], candidate)
+    if target in singles:
+        return [singles[target]]
+    values = list(singles.items())
+    pairs: dict[int, tuple[_Candidate, _Candidate]] = {}
+    for i, (first_amount, first) in enumerate(values):
+        for second_amount, second in values[i:]:
+            pairs.setdefault(first_amount + second_amount, (first, second))
+    if target in pairs:
+        return list(pairs[target])
+    for amount, single in values:
+        pair = pairs.get(target - amount)
+        if pair is not None:
+            return [single, *pair]
+    for amount, pair in pairs.items():
+        other = pairs.get(target - amount)
+        if other is not None:
+            return [*pair, *other]
+    return None
+
+
+def _fee_cap_combination(target: int, candidates: list[_Candidate]) -> list[_Candidate]:
+    """1 to 6 candidates whose amounts add up to exactly ``target`` cents (fewest rows first).
+
+    Up to four rows are searched exhaustively over the sums of pairs; five and six rows put the
+    largest candidate in front of a four-row search.
+    """
+    if not candidates:
+        raise ValueError("The fee-cap matter has no timekeepers to fill its remainder")
+    largest = max(candidates, key=lambda c: (c[2], c[1]))
+    for extra in range(FEE_CAP_MAX_FILL_ROWS - 3):
+        found = _up_to_four(target - extra * largest[2], candidates)
+        if found is not None:
+            return [largest] * extra + found
+    raise ValueError(f"No combination of fee-cap entries adds up to {Decimal(target).scaleb(-2)}")
+
+
+def _fit_fee_cap_matter(
+    rows: list[Row],
+    seed: int,
+    firm_id: uuid.UUID,
+    calendar: DemoCalendar,
+    people: PeopleData,
+    clients: ClientsData,
+    infos: list[MatterInfo],
+    refs: dict[str, _MatterRef],
+    settings: dict[uuid.UUID, tuple[RoundingRule, str]],
+    guideline_sets: dict[str, GuidelineSet],
+    rules: dict[str, list[RateRule]],
+) -> list[Row]:
+    """Showcase S1: thin the fee-cap matter's released billable time, then top it up to the target.
+
+    Its draft and non-billable rows are left alone; no other matter's rows change.
+    """
+    key = next(
+        (
+            m["matter_number"]
+            for m in sorted(clients.matters, key=lambda m: m["matter_number"])
+            if m["fee_cap_amount"] is not None
+        ),
+        None,
+    )
+    if key is None:
+        return rows
+    info = next(m for m in infos if m.key == key)
+    matter_id = refs[key].matter_id
+
+    billed = sorted(
+        (
+            r
+            for r in rows
+            if r["matter_id"] == matter_id and r["status"] == "RELEASED" and r["is_billable"]
+        ),
+        key=lambda r: (r["entry_date"], r["created_at"]),
+    )
+    total = sum((r["amount"] for r in billed), Decimal("0.00"))
+    step = max(1, math.ceil(total / FEE_CAP_THIN_STEP))
+    kept = billed[::step]
+    kept_total = sum((r["amount"] for r in kept), Decimal("0.00"))
+    while kept and kept_total > FEE_CAP_KEEP_LIMIT:
+        kept_total -= kept.pop()["amount"]
+    kept_ids = {r["entry_id"] for r in kept}
+    dropped = {r["entry_id"] for r in billed} - kept_ids
+    remainder = FEE_CAP_RELEASED_TOTAL - kept_total
+
+    rng = module_rng(seed, "time_data.fee_cap")
+    id_rng = module_rng(seed, "time_data.fee_cap.ids")
+    rates = {p.initials: p.rate for p in PEOPLE if p.is_timekeeper and p.rate is not None}
+    team = [k for k in info.team if k in rates]
+    rule = settings[refs[key].client_id][0]
+    candidates = [
+        (initials, minutes, _cents(amount_for_minutes(minutes, rates[initials])))
+        for initials in team
+        for minutes in FEE_CAP_FILL_MINUTES
+        if billable_minutes(minutes, rule) == minutes
+    ]
+    rng.shuffle(candidates)
+    combination = _fee_cap_combination(_cents(remainder), candidates)
+
+    days = work_days(calendar.M1, calendar.offset(-2))
+    if not days:
+        raise ValueError("No work day in M1 or M0 before A-2 for the fee-cap entries")
+    area_templates = TEMPLATES.get(info.practice_area, TEMPLATES[CIVIL])
+    templates = [t for t in area_templates if "{" not in t[0] and t[1] is not None]
+    count = len(combination)
+    plans: list[EntryPlan] = []
+    for position, (initials, minutes, _) in enumerate(combination):
+        narrative, task, activity = rng.choice(templates)
+        plans.append(
+            EntryPlan(
+                timekeeper=initials,
+                matter=key,
+                entry_date=days[(2 * position + 1) * len(days) // (2 * count)],
+                minutes=minutes,
+                narrative=narrative,
+                task_code=task,
+                activity_code=activity,
+                is_billable=True,
+                is_travel=False,
+                released=True,
+            )
+        )
+    added = _entry_rows(plans, firm_id, calendar, people, refs, settings, guideline_sets, rules, id_rng)
+    if sum((r["amount"] for r in added), Decimal("0.00")) != remainder:
+        raise ValueError("The fee-cap entries were repriced by the guidelines; the total is off")
+    return [r for r in rows if r["entry_id"] not in dropped] + added
+
+
 def build_time(
     seed: int,
     calendar: DemoCalendar,
@@ -438,6 +590,9 @@ def build_time(
 
     plans = plan_time(seed, calendar, _timekeepers(), infos)
     entries = _entry_rows(plans, firm_id, calendar, people, refs, settings, guideline_sets, rules, id_rng)
+    entries = _fit_fee_cap_matter(
+        entries, seed, firm_id, calendar, people, clients, infos, refs, settings, guideline_sets, rules
+    )
     signals = _signal_rows(seed, calendar, people, infos, refs, id_rng)
     timers = _timer_rows(rng, calendar, people, infos, refs, id_rng, now or datetime.now(UTC))
     return TimeData(
