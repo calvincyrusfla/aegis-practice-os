@@ -85,13 +85,23 @@ def test_build_is_deterministic() -> None:
 
 
 def _check_run_payments(engine: Engine, calendar: DemoCalendar) -> None:
-    # Received money per invoice, and the date of the last received application.
+    # Received money per invoice (client payments, not trust) and the date of the last application;
+    # evergreen invoices are paid wholly or partly from trust.
     paid = {
         row[0]: (row[1], row[2])
         for row in _rows(
             engine,
             "SELECT a.invoice_id, sum(a.amount), max(a.applied_on) FROM payment_applications a"
-            " JOIN payments p USING (payment_id) WHERE p.status = 'RECEIVED' GROUP BY a.invoice_id",
+            " JOIN payments p USING (payment_id) WHERE p.status = 'RECEIVED' AND p.method <> 'TRUST'"
+            " GROUP BY a.invoice_id",
+        )
+    }
+    from_trust = {
+        row[0]: row[1]
+        for row in _rows(
+            engine,
+            "SELECT a.invoice_id, sum(a.amount) FROM payment_applications a"
+            " JOIN payments p USING (payment_id) WHERE p.method = 'TRUST' GROUP BY a.invoice_id",
         )
     }
     earlier = _rows(
@@ -105,8 +115,12 @@ def _check_run_payments(engine: Engine, calendar: DemoCalendar) -> None:
     for invoice_id, total, invoice_date, sent_on in earlier:
         if total <= 0:
             continue
+        trust = from_trust.get(invoice_id, Decimal("0.00"))
+        if invoice_id not in paid:
+            assert trust == total
+            continue
         amount, last = paid[invoice_id]
-        assert amount == total
+        assert amount + trust == total
         if last - invoice_date == timedelta(days=95):
             late.append(invoice_id)
         else:
@@ -132,8 +146,12 @@ def _check_run_payments(engine: Engine, calendar: DemoCalendar) -> None:
     for invoice_id, total, sent_on in m2_run[:cut]:
         if total <= 0:
             continue
+        trust = from_trust.get(invoice_id, Decimal("0.00"))
+        if invoice_id not in paid:
+            assert trust == total
+            continue
         amount, last = paid[invoice_id]
-        assert amount == total
+        assert amount + trust == total
         assert 10 <= (last - sent_on).days <= 30 or last == calendar.offset(-1)
         assert last <= calendar.offset(-1)
     for invoice_id, _, _ in m2_run[cut:]:
@@ -252,10 +270,10 @@ def _check_common(engine: Engine, calendar: DemoCalendar) -> None:
         "SELECT DISTINCT b.kind, u.full_name FROM payments p"
         " JOIN bank_accounts b USING (bank_account_id) JOIN users u ON u.user_id = p.created_by",
     )
-    assert payments == [("OPERATING", "Victor Lund")]
+    assert sorted(payments) == [("OPERATING", "Victor Lund"), ("TRUST", "Victor Lund")]
     assert _rows(engine, "SELECT max(received_on) FROM payments")[0][0] <= calendar.offset(-1)
     methods = {row[0] for row in _rows(engine, "SELECT DISTINCT method FROM payments")}
-    assert methods == {"CHECK", "ACH", "WIRE"}
+    assert methods == {"CHECK", "ACH", "WIRE", "TRUST"}
     assert (
         _rows(
             engine,

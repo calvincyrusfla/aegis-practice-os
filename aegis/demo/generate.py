@@ -7,11 +7,12 @@ billing setup with expenses (aegis.demo.billing_setup_data) and the billing hist
 (aegis.demo.billing_history): 17 completed monthly bill runs with sent invoices, then the open
 M1 bill run (aegis.demo.billing_current), the A/R history of sections 7.2 and 7.4: payments, the
 off-cycle invoice states, the late and returned payments and the courtesy credit
-(aegis.demo.ar_history), and last the accounting periods, H..M2 locked.
+(aegis.demo.ar_history), the trust history of section 7.5 (aegis.demo.trust_history: deposits,
+evergreen invoices paid from trust, disbursements, refunds, showcases S2, S3, S5 and the S10
+deposit), and last the accounting periods, H..M2 locked.
 
 Added in later batches:
 - prospects and the conflict-search data of section 6.4 (intake)
-- evergreen retainer balances and all trust history, with trust payments of invoices
 - deadlines and the trial-date cascade
 - showcase situations S1 to S10 (section 8)
 - the single-row demo state (section 11)
@@ -38,6 +39,7 @@ from aegis.demo.clients import build_clients
 from aegis.demo.dates import DemoCalendar, default_anchor
 from aegis.demo.people import build_people
 from aegis.demo.time_data import build_time, write_time
+from aegis.demo.trust_history import build_trust_history, write_trust_history
 from aegis.models import metadata
 
 DEFAULT_SEED = 2026
@@ -70,7 +72,12 @@ def generate(engine: Engine, seed: int = DEFAULT_SEED, anchor: date | None = Non
     current_run = build_current_run(
         seed, calendar, people, clients, time_data, billing_setup, billing_history
     )
-    ar_history = build_ar_history(seed, calendar, people, clients, billing_history)
+    trust_history = build_trust_history(
+        seed, calendar, people, clients, billing_setup, billing_history
+    )
+    ar_history = build_ar_history(
+        seed, calendar, people, clients, billing_history, trust_history.trust_paid
+    )
     period_locks = build_period_locks(calendar, people, people.firm_id)
     counts: dict[str, int] = {}
 
@@ -99,6 +106,8 @@ def generate(engine: Engine, seed: int = DEFAULT_SEED, anchor: date | None = Non
         write_billing_history(connection, counts, billing_history)
         write_current_run(connection, counts, current_run)
         write_ar_history(connection, counts, ar_history)
+        # After the A/R history: its checks pay the part of an invoice that trust did not.
+        write_trust_history(connection, counts, trust_history)
         # Last: the database refuses writes dated in a locked period.
         write_period_locks(connection, counts, period_locks)
     return GenerationSummary(seed=seed, anchor=anchor, counts=counts)
