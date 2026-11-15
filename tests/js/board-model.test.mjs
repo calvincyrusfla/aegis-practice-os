@@ -131,21 +131,47 @@ test('defaultCutOff is the last day of the previous month', () => {
   assert.throws(() => defaultCutOff('soon'), TypeError);
 });
 
+const parsed = (over) => ({ tab: 'runs', runId: null, prebillId: null, invoiceId: null, clientId: null, ...over });
+
 test('parseBillingHash reads tab, run and pre-bill', () => {
-  assert.deepEqual(parseBillingHash('#/billing'), { tab: 'runs', runId: null, prebillId: null, invoiceId: null });
-  assert.deepEqual(parseBillingHash('#/billing?tab=invoices'), { tab: 'invoices', runId: null, prebillId: null, invoiceId: null });
-  assert.deepEqual(parseBillingHash('#/billing?run=r1&prebill=p1'), { tab: 'runs', runId: 'r1', prebillId: 'p1', invoiceId: null });
-  assert.deepEqual(parseBillingHash('#/billing?prebill=p1'), { tab: 'runs', runId: null, prebillId: null, invoiceId: null });
-  assert.deepEqual(parseBillingHash('#/billing?tab=invoices&invoice=i1'), { tab: 'invoices', runId: null, prebillId: null, invoiceId: 'i1' });
-  assert.deepEqual(parseBillingHash(undefined), { tab: 'runs', runId: null, prebillId: null, invoiceId: null });
+  assert.deepEqual(parseBillingHash('#/billing'), parsed({}));
+  assert.deepEqual(parseBillingHash('#/billing?tab=invoices'), parsed({ tab: 'invoices' }));
+  assert.deepEqual(parseBillingHash('#/billing?run=r1&prebill=p1'), parsed({ runId: 'r1', prebillId: 'p1' }));
+  assert.deepEqual(parseBillingHash('#/billing?prebill=p1'), parsed({}));
+  assert.deepEqual(parseBillingHash('#/billing?tab=invoices&invoice=i1'), parsed({ tab: 'invoices', invoiceId: 'i1' }));
+  assert.deepEqual(parseBillingHash(undefined), parsed({}));
+});
+
+test('parseBillingHash reads the receivables tab and its client', () => {
+  assert.deepEqual(parseBillingHash('#/billing?tab=receivables'), parsed({ tab: 'receivables' }));
+  assert.deepEqual(parseBillingHash('#/billing?tab=receivables&client=c1'), parsed({ tab: 'receivables', clientId: 'c1' }));
+  assert.deepEqual(parseBillingHash('#/billing/receivables?client=c1'), parsed({ tab: 'receivables', clientId: 'c1' }));
+  assert.deepEqual(parseBillingHash('#/billing?tab=receivables&run=r1&invoice=i1'), parsed({ tab: 'receivables' }));
+  assert.deepEqual(parseBillingHash('#/billing?client=c1'), parsed({}));
+  assert.deepEqual(parseBillingHash('#/billing?tab=nonsense'), parsed({}));
 });
 
 test('billingHash is the inverse of parseBillingHash', () => {
   assert.equal(billingHash({}), '#/billing');
   assert.equal(billingHash({ tab: 'invoices' }), '#/billing?tab=invoices');
   assert.equal(billingHash({ runId: 'r1', prebillId: 'p1' }), '#/billing?run=r1&prebill=p1');
-  for (const hash of ['#/billing', '#/billing?tab=invoices', '#/billing?run=r1', '#/billing?run=r1&prebill=p1']) {
+  assert.equal(billingHash({ tab: 'receivables' }), '#/billing?tab=receivables');
+  assert.equal(billingHash({ tab: 'receivables', clientId: 'c1', runId: 'r1' }), '#/billing?tab=receivables&client=c1');
+  for (const hash of [
+    '#/billing',
+    '#/billing?tab=invoices',
+    '#/billing?run=r1',
+    '#/billing?run=r1&prebill=p1',
+    '#/billing?tab=receivables',
+    '#/billing?tab=receivables&client=c1',
+  ]) {
     assert.equal(billingHash(parseBillingHash(hash)), hash);
+  }
+});
+
+test('billingHash keeps the section part of the hash at #/billing', () => {
+  for (const state of [{ tab: 'receivables', clientId: 'c1' }, { tab: 'invoices', invoiceId: 'i1' }, { runId: 'r1' }]) {
+    assert.match(billingHash(state), /^#\/billing(\?|$)/);
   }
 });
 
