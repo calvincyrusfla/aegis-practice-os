@@ -321,7 +321,8 @@ def test_validation_and_missing(world: dict[str, Any], sign_in: Callable[[str], 
     unknown = bookkeeper.post(f"{BASE}/entries/{MISSING}/reverse", json={"reason": "Long enough reason"})
     _error(unknown, 404, "ENTRY_NOT_FOUND")
     _error(bookkeeper.post(f"{BASE}/requests/{MISSING}/approve", json={}), 404, "REQUEST_NOT_FOUND")
-    _error(bookkeeper.post(f"{BASE}/requests/{MISSING}/reject", json={"note": "No"}), 404, "REQUEST_NOT_FOUND")
+    missing_reject = bookkeeper.post(f"{BASE}/requests/{MISSING}/reject", json={"note": "No"})
+    _error(missing_reject, 404, "REQUEST_NOT_FOUND")
 
     # An instant (wire) deposit clears at once and has no expected date; a second clear is refused.
     wire = _ok(bookkeeper.post(f"{BASE}/deposits", json=_deposit(world, "25.00", "WIRE")))
