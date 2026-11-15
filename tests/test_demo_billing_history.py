@@ -159,7 +159,8 @@ def _check_history(engine: Engine, anchor: date) -> None:
     after = f"DATE '{m2_end}'"
     late_billed = _rows(
         engine,
-        f"SELECT 1 FROM time_entries WHERE status = 'BILLED' AND entry_date >= {after}"
+        "SELECT 1 FROM time_entries t JOIN invoice_lines l ON l.time_entry_id = t.entry_id"
+        f" JOIN invoices i USING (invoice_id) WHERE i.bill_run_id IS NOT NULL AND t.entry_date >= {after}"
         f" UNION ALL SELECT 1 FROM expenses WHERE status = 'BILLED' AND expense_date >= {after}",
     )
     assert late_billed == []
@@ -167,7 +168,13 @@ def _check_history(engine: Engine, anchor: date) -> None:
         engine,
         f"SELECT 1 FROM time_entries WHERE status = 'RELEASED' AND entry_date >= {after} LIMIT 1",
     )
-    assert _rows(engine, f"SELECT 1 FROM invoices WHERE invoice_date >= {after}") == []
+    assert (
+        _rows(
+            engine,
+            f"SELECT 1 FROM invoices WHERE bill_run_id IS NOT NULL AND invoice_date >= {after}",
+        )
+        == []
+    )
 
     invoices = _rows(
         engine,
@@ -204,6 +211,84 @@ def test_split_invoices_and_milestones(generated: Engine) -> None:
         " NOT IN (SELECT invoice_id FROM invoices)",
     )
     assert orphan == []
+
+
+OFF_CYCLE_ANCHORS = (
+    ANCHOR,
+    LATE_ANCHOR,
+    date(2026, 12, 1),
+    date(2026, 11, 1),
+    date(2027, 1, 4),
+    date(2027, 3, 31),
+)
+OFF_CYCLE_RANGES = (
+    (150, 1000, 2500),
+    (105, 2000, 4000),
+    (75, 9000, 13000),
+    (40, 6000, 9000),
+    (12, 4000, 6000),
+)
+
+
+def _check_off_cycle(engine: Engine, anchor: date) -> None:
+    rows = _rows(
+        engine,
+        "SELECT invoice_id, invoice_date, total, status, invoice_number FROM invoices"
+        " WHERE bill_run_id IS NULL ORDER BY invoice_date",
+    )
+    assert len(rows) == 5
+    buckets = []
+    for (invoice_id, invoice_date, total, status, _number), (offset, low, high) in zip(
+        rows, OFF_CYCLE_RANGES, strict=True
+    ):
+        assert invoice_date == anchor - timedelta(days=offset)
+        assert low <= total <= high
+        assert status == "SENT"
+        buckets.append((anchor - invoice_date).days)
+        billed = _rows(
+            engine,
+            "SELECT t.status, t.entry_date, t.released_at, count(DISTINCT l2.invoice_id)"
+            " FROM invoice_lines l JOIN time_entries t ON t.entry_id = l.time_entry_id"
+            " JOIN invoice_lines l2 ON l2.time_entry_id = t.entry_id"
+            f" WHERE l.invoice_id = '{invoice_id}'"
+            " GROUP BY t.entry_id, t.status, t.entry_date, t.released_at",
+        )
+        assert billed
+        for entry_status, entry_date, released_at, invoices_billing in billed:
+            assert entry_status == "BILLED"
+            assert entry_date < invoice_date
+            assert released_at is not None
+            assert invoices_billing == 1
+    low_edges = [(0, 30), (31, 60), (61, 90), (91, 120), (121, 10_000)]
+    for age, (first, last) in zip(buckets, low_edges, strict=True):
+        assert first <= age <= last
+    # Expenses are never on an off-cycle invoice, and each invoice has one payer line set.
+    assert (
+        _rows(
+            engine,
+            "SELECT 1 FROM invoice_lines l JOIN invoices i USING (invoice_id)"
+            " WHERE i.bill_run_id IS NULL AND l.source <> 'TIME'",
+        )
+        == []
+    )
+
+
+@pytest.mark.parametrize("anchor", OFF_CYCLE_ANCHORS)
+def test_off_cycle_invoices(pg_admin_url: str, anchor: date) -> None:
+    with fresh_engine(pg_admin_url) as engine:
+        generate(engine, seed=SEED, anchor=anchor)
+        _check_off_cycle(engine, anchor)
+        numbered = _rows(
+            engine,
+            "SELECT i.invoice_number, i.invoice_date FROM invoices i JOIN matters m USING (matter_id)"
+            " ORDER BY i.invoice_date, m.matter_number, i.split_percent DESC, i.bill_to_client_id",
+        )
+        per_year: dict[int, int] = {}
+        for number, invoice_date in numbered:
+            per_year[invoice_date.year] = per_year.get(invoice_date.year, 1000) + 1
+            assert number == f"INV-{invoice_date.year % 100:02d}-{per_year[invoice_date.year]:04d}"
+        counters = _rows(engine, "SELECT year, last_number FROM invoice_number_counters ORDER BY year")
+        assert counters == sorted(per_year.items())
 
 
 def test_determinism(pg_admin_url: str) -> None:
