@@ -22,6 +22,7 @@ from aegis.core.money import to_money
 from aegis.errors import AegisError, NotFound, PermissionDenied, from_db_message
 from aegis.models.ar import Payment, PaymentApplication
 from aegis.models.billing import Invoice, MatterBillingTerms
+from aegis.models.matters import Matter
 from aegis.models.parties import Client
 from aegis.models.trust import MatterTrustBalance, TrustLedgerEntry
 from aegis.models.trust_ops import TrustDisbursementRequest
@@ -95,6 +96,16 @@ def settle_trust_application(
         )
     invoice = _load_invoice(session, invoice_id)
     require_matter_access(session, user.user_id, invoice.matter_id)
+    if entry.matter_id != invoice.matter_id:
+        raise AegisError(
+            "TRUST_MATTER_MISMATCH", "Trust money can only pay invoices of the matter it is held for."
+        )
+    matter = session.get(Matter, invoice.matter_id)
+    if matter is not None and matter.client_id != invoice.bill_to_client_id:
+        raise AegisError(
+            "TRUST_PAYER_MISMATCH",
+            "Trust money can only pay invoices billed to the client of the matter it is held for.",
+        )
     when = applied_on if applied_on is not None else entry.transaction_date
     amount = to_money(-entry.amount)
     payment = Payment(
