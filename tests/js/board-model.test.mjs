@@ -10,6 +10,7 @@ import {
   moves,
   parseBillingHash,
   readyTotal,
+  STATE_SHORT,
   sumMoney,
   toCents,
   unreleasedTimekeepers,
@@ -165,4 +166,9 @@ test('unreleasedTimekeepers counts distinct timekeepers', () => {
     2,
   );
   assert.equal(unreleasedTimekeepers(undefined), 0);
+});
+
+test('no STATE_SHORT value reads Review', () => {
+  assert.equal(STATE_SHORT.ATTORNEY_REVIEW, 'Attorney');
+  for (const value of Object.values(STATE_SHORT)) assert.notEqual(value, 'Review');
 });

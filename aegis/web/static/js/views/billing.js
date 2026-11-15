@@ -493,7 +493,7 @@ export async function render(container, ctx) {
       }),
     );
 
-    boardEl.replaceChildren(
+    boardEl.replaceChildren(...[
       header,
       unreleased ? unreleased.list : null,
       board,
@@ -511,7 +511,7 @@ export async function render(container, ctx) {
         { class: 'billing__hint muted' },
         'On a card: Enter reviews · Shift+→ next column · Shift+← previous column · H hold',
       ),
-    );
+    ].filter(Boolean));
   }
 
   function card(prebill, open) {
