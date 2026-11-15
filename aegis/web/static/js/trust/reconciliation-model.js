@@ -6,8 +6,14 @@ export const STATE_LABELS = {
   reconciled: 'Reconciled',
   draft: 'Draft',
   missing: 'Missing',
+  in_progress: 'Month in progress',
   no_activity: 'No activity',
 };
+
+const FULL_MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
 
 /** '1234.5' -> 123450n. Throws TypeError for anything that is not a decimal string. */
 export function toCents(value) {
@@ -72,6 +78,31 @@ export function monthsBetween(earliest, asOf) {
   return out;
 }
 
+/** A month with no reconciliation that has not ended yet (its period_end is on or after asOf). */
+function inProgress(entry, asOf) {
+  if (!asOf || entry.state !== 'missing') return false;
+  const today = String(asOf).slice(0, 10);
+  const end = entry.period_end ? String(entry.period_end).slice(0, 10) : null;
+  if (end) return end >= today;
+  return entry.month >= today.slice(0, 7);
+}
+
+/** '2026-10' -> 'October 2026'. */
+export function fullMonthLabel(month) {
+  const match = /^(\d{4})-(\d{2})$/.exec(String(month ?? ''));
+  if (!match || Number(match[2]) < 1 || Number(match[2]) > 12) return String(month ?? '');
+  return FULL_MONTH_NAMES[Number(match[2]) - 1] + ' ' + match[1];
+}
+
+/** 'SIGNED_OFF' -> 'Signed off', 'DRAFT' -> 'Draft'; anything else is shown readably. */
+export function statusLabel(status) {
+  const key = String(status ?? '').toUpperCase();
+  if (key === 'SIGNED_OFF') return 'Signed off';
+  if (key === 'DRAFT') return 'Draft';
+  const text = key.toLowerCase().replace(/_/g, ' ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 /**
  * Build the grid for one account from the status response: months newest first, each with
  * its label, state label and pill class. Months the API did not list inside the range are
@@ -90,11 +121,13 @@ export function buildMonthGrid(account, asOf = null) {
       state: 'no_activity',
       reconciliation_id: null,
     };
+    const state = inProgress(entry, asOf) ? 'in_progress' : entry.state;
     return {
       ...entry,
+      state,
       label: monthLabel(month),
-      stateLabel: stateLabel(entry.state),
-      pillClass: stateClass(entry.state),
+      stateLabel: stateLabel(state),
+      pillClass: stateClass(state),
       reconciliation_id: entry.reconciliation_id ?? null,
     };
   });
@@ -177,13 +210,41 @@ export function matchSummary(lines) {
   return { matched, unmatched: (lines ?? []).length - matched };
 }
 
-/** '2026-11-10T16:00:00' -> '10 Nov 2026 at 16:00' (the text as sent, no time-zone shifting). */
+/** Firm time zone, until the firm setting is exposed to the browser. */
+export const FIRM_TIME_ZONE = 'America/New_York';
+
+const STAMP_FORMAT = new Intl.DateTimeFormat('en-US', {
+  timeZone: FIRM_TIME_ZONE,
+  year: 'numeric',
+  month: 'numeric',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+/**
+ * '2026-11-10T21:00:00+00:00' -> '10 Nov 2026 at 16:00' in the firm time zone. A stamp with no
+ * zone designator is shown as sent.
+ */
 export function formatStamp(iso) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(String(iso ?? ''));
+  const text = String(iso ?? '');
+  if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}.*(Z|[+-]\d{2}:?\d{2})$/i.test(text)) {
+    const when = new Date(text.replace(' ', 'T'));
+    if (!Number.isNaN(when.getTime())) {
+      const parts = {};
+      for (const p of STAMP_FORMAT.formatToParts(when)) parts[p.type] = p.value;
+      return (
+        Number(parts.day) + ' ' + MONTH_NAMES[Number(parts.month) - 1] + ' ' + parts.year +
+        ' at ' + parts.hour + ':' + parts.minute
+      );
+    }
+  }
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(text);
   if (!match) return '';
   const day = Number(match[3]);
-  const text = day + ' ' + (MONTH_NAMES[Number(match[2]) - 1] ?? match[2]) + ' ' + match[1];
-  return match[4] ? text + ' at ' + match[4] + ':' + match[5] : text;
+  const shown = day + ' ' + (MONTH_NAMES[Number(match[2]) - 1] ?? match[2]) + ' ' + match[1];
+  return match[4] ? shown + ' at ' + match[4] + ':' + match[5] : shown;
 }
 
 /** 'Signed off by Victor Lund on 10 Nov 2026 at 16:00', or '' when not signed off. */
