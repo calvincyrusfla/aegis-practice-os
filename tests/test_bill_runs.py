@@ -86,6 +86,20 @@ ORDER BY m.matter_number
 def world(pg_admin_url: str) -> Iterator[dict[str, Any]]:
     with _fresh_engine(pg_admin_url) as engine:
         generate(engine, seed=2026, anchor=ANCHOR)
+        # The demo leaves an OPEN M1 run holding a pre-bill for every matter with unbilled time, and a
+        # run skips matters already in an open run. These tests need matters that are in no open run.
+        _owner(
+            engine,
+            "DELETE FROM prebill_lines WHERE prebill_id IN (SELECT p.prebill_id FROM prebills p "
+            "JOIN bill_runs r ON r.bill_run_id = p.bill_run_id WHERE r.status = 'OPEN')",
+        )
+        _owner(
+            engine,
+            "DELETE FROM prebills WHERE bill_run_id IN "
+            "(SELECT bill_run_id FROM bill_runs WHERE status = 'OPEN')",
+        )
+        _owner(engine, "DELETE FROM bill_runs WHERE status = 'OPEN'")
+        assert not _owner(engine, "SELECT 1 FROM bill_runs WHERE status = 'OPEN'")
         cut = date.fromisoformat(CUT_OFF)
         pool = [str(r.matter_id) for r in _owner(engine, _POOL_SQL, cut=cut)]
         assert len(pool) >= 8

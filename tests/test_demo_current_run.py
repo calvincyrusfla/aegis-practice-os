@@ -70,7 +70,9 @@ def _check_run(engine: Engine, anchor: date) -> None:
     s4 = {
         row[0]
         for row in _rows(
-            engine, f"SELECT DISTINCT matter_id FROM time_entries WHERE override_reason = '{S4_OVERRIDE_REASON}'"
+            engine,
+            "SELECT DISTINCT matter_id FROM time_entries "
+            f"WHERE override_reason = '{S4_OVERRIDE_REASON}'",
         )
     }
     assert len(s4) == 1
@@ -184,7 +186,8 @@ def _table(engine: Engine, table: str) -> list[tuple[str, ...]]:
         for (name,) in _rows(
             engine,
             "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' "
-            f"AND table_name = '{table}' AND column_name NOT IN ('created_at', 'updated_at') ORDER BY column_name",
+            f"AND table_name = '{table}' AND column_name NOT IN ('created_at', 'updated_at') "
+            "ORDER BY column_name",
         )
     ]
     rows = _rows(engine, f"SELECT {', '.join(columns)} FROM {table}")
