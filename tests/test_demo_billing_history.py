@@ -19,9 +19,9 @@ SEED = 2026
 LATE_ANCHOR = date(2026, 11, 30)
 
 
-def _rows(engine: Engine, sql: str) -> list[Any]:
+def _rows(engine: Engine, sql: str, params: dict[str, Any] | None = None) -> list[Any]:
     with engine.connect() as connection:
-        return list(connection.execute(text(sql)).all())
+        return list(connection.execute(text(sql), params or {}).all())
 
 
 def _key(day: date, matter: str, primary: bool, name: str) -> NumberingKey:
@@ -159,15 +159,22 @@ def _check_history(engine: Engine, anchor: date) -> None:
     after = f"DATE '{m2_end}'"
     late_billed = _rows(
         engine,
-        f"SELECT 1 FROM time_entries WHERE status = 'BILLED' AND entry_date >= {after}"
-        f" UNION ALL SELECT 1 FROM expenses WHERE status = 'BILLED' AND expense_date >= {after}",
+        "SELECT 1 FROM time_entries t JOIN invoice_lines l ON l.time_entry_id = t.entry_id"
+        " JOIN invoices i USING (invoice_id)"
+        f" WHERE i.bill_run_id IS NOT NULL AND t.entry_date >= {after}"
+        " UNION ALL SELECT 1 FROM expenses e JOIN invoice_lines l ON l.expense_id = e.expense_id"
+        " JOIN invoices i USING (invoice_id)"
+        f" WHERE i.bill_run_id IS NOT NULL AND e.expense_date >= {after}",
     )
     assert late_billed == []
     assert _rows(
         engine,
         f"SELECT 1 FROM time_entries WHERE status = 'RELEASED' AND entry_date >= {after} LIMIT 1",
     )
-    assert _rows(engine, f"SELECT 1 FROM invoices WHERE invoice_date >= {after}") == []
+    assert (
+        _rows(engine, f"SELECT 1 FROM invoices WHERE bill_run_id IS NOT NULL AND invoice_date >= {after}")
+        == []
+    )
 
     invoices = _rows(
         engine,
@@ -204,6 +211,57 @@ def test_split_invoices_and_milestones(generated: Engine) -> None:
         " NOT IN (SELECT invoice_id FROM invoices)",
     )
     assert orphan == []
+
+
+OFF_CYCLE = (
+    (-12, 4000, 6000, 0, 30),
+    (-40, 6000, 9000, 31, 60),
+    (-75, 9000, 13000, 61, 90),
+    (-105, 2000, 4000, 91, 120),
+    (-150, 1000, 2500, 121, 10_000),
+)
+
+
+def _check_off_cycle(engine: Engine, anchor: date) -> None:
+    calendar = DemoCalendar(anchor)
+    rows = _rows(
+        engine,
+        "SELECT invoice_id, invoice_date, total, status, sent_via FROM invoices"
+        " WHERE bill_run_id IS NULL ORDER BY invoice_date",
+    )
+    assert len(rows) == 5
+    for (invoice_id, invoice_date, total, status, sent_via), (offset, low, high, near, far) in zip(
+        rows, reversed(OFF_CYCLE), strict=True
+    ):
+        assert invoice_date == calendar.offset(offset)
+        assert low <= total <= high
+        assert (status, sent_via) == ("SENT", "EMAIL")
+        assert near <= (anchor - invoice_date).days <= far
+        assert (
+            _rows(
+                engine,
+                "SELECT 1 FROM invoice_lines l LEFT JOIN time_entries t ON t.entry_id = l.time_entry_id"
+                " WHERE l.invoice_id = :i AND l.source = 'TIME'"
+                " AND (t.status <> 'BILLED' OR t.entry_date >= :d)",
+                {"i": invoice_id, "d": invoice_date},
+            )
+            == []
+        )
+    shared = _rows(
+        engine,
+        "SELECT l.time_entry_id FROM invoice_lines l JOIN invoices i USING (invoice_id)"
+        " WHERE l.time_entry_id IS NOT NULL GROUP BY l.time_entry_id HAVING count(*) > 1"
+        " AND bool_or(i.bill_run_id IS NULL)",
+    )
+    assert shared == []
+
+
+def test_off_cycle_invoices(generated: Engine, generated_late: Engine, pg_admin_url: str) -> None:
+    _check_off_cycle(generated, ANCHOR)
+    _check_off_cycle(generated_late, LATE_ANCHOR)
+    with fresh_engine(pg_admin_url) as engine:
+        generate(engine, seed=SEED, anchor=date(2026, 12, 1))
+        _check_off_cycle(engine, date(2026, 12, 1))
 
 
 def test_determinism(pg_admin_url: str) -> None:
