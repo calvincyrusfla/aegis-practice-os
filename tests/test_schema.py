@@ -97,8 +97,25 @@ def test_upgrade_downgrade_upgrade(pg_admin_url: str) -> None:
             try:
                 with engine.connect() as connection:
                     assert "trust_ledger_entries" in inspect(connection).get_table_names()
+                    present = connection.execute(
+                        text("SELECT to_regprocedure('aegis_assert_trust_reconciled(uuid, date)')")
+                    ).scalar_one()
+                    assert present is not None
+                    head = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
+                    assert head == "0008_trust_lock_rule"
             finally:
                 engine.dispose()
+            command.downgrade(alembic_config(url), "0007_trust_reconciliation")
+            engine = make_engine(url)
+            try:
+                with engine.connect() as connection:
+                    gone = connection.execute(
+                        text("SELECT to_regprocedure('aegis_assert_trust_reconciled(uuid, date)')")
+                    ).scalar_one()
+                    assert gone is None
+            finally:
+                engine.dispose()
+            upgrade_head(url)
         finally:
             with admin.connect() as connection:
                 connection.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))

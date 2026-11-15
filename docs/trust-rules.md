@@ -126,6 +126,8 @@ money its records say it holds for clients.
 **Rule 15. Any difference blocks closing the month.**
 The month cannot be locked while any trust account for that month is unreconciled or shows
 a difference. Aegis lists each difference and the items that may explain it.
+Aegis enforces this when a user locks a month: the lock is refused while any trust account
+with activity in or before that month lacks a signed-off reconciliation for it.
 *Reason:* a difference left until later becomes hard to trace.
 
 **Rule 16. A named person signs off each reconciliation.**
