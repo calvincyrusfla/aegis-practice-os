@@ -25,11 +25,11 @@ from sqlalchemy import Connection, bindparam, update
 from aegis.billing.prebill import Split, build_prebill
 from aegis.billing.rows import due_date_for, invoice_rows, prebill_inputs_from_rows, prebill_rows
 from aegis.demo.billing_setup_data import BillingSetupData
-from aegis.demo.clients import ClientsData
+from aegis.demo.clients import HARBORLINE, ClientsData
 from aegis.demo.dates import DemoCalendar, add_months, local_instant, month_end
 from aegis.demo.ids import deterministic_uuid7, module_rng
 from aegis.demo.people import PeopleData
-from aegis.demo.time_data import TimeData
+from aegis.demo.time_data import S4_OVERRIDE_REASON, TimeData
 from aegis.guidelines.rules import GuidelineSet
 from aegis.models import metadata
 
@@ -37,6 +37,14 @@ Row = dict[str, Any]
 
 BILLING_ADMIN_INITIALS = "HK"
 FIRST_INVOICE_NUMBER = 1001
+# (days from the anchor, lowest total, highest total) of the five off-cycle invoices (section 7.4).
+OFF_CYCLE_PLAN = (
+    (-12, Decimal("4000.00"), Decimal("6000.00")),
+    (-40, Decimal("6000.00"), Decimal("9000.00")),
+    (-75, Decimal("9000.00"), Decimal("13000.00")),
+    (-105, Decimal("2000.00"), Decimal("4000.00")),
+    (-150, Decimal("1000.00"), Decimal("2500.00")),
+)
 FINALIZED = "FINALIZED"
 _CHUNK = 5000
 
@@ -168,10 +176,146 @@ def build_billing_history(
     keys: list[NumberingKey] = []
     milestone_billings: list[Row] = []
 
+    s4_matters = {
+        e["matter_id"] for e in time_data.time_entries if e["override_reason"] == S4_OVERRIDE_REASON
+    }
+    off_cycle_rng = module_rng(seed, "off_cycle")
+    off_cycle_used: set[uuid.UUID] = set()
+    off_cycle_queue = sorted(
+        (calendar.offset(offset), low, high) for offset, low, high in OFF_CYCLE_PLAN
+    )
+
+    def run_off_cycle(day: date, low: Decimal, high: Decimal) -> None:
+        issued = local_instant(day, 15, 0)
+        sent = local_instant(day, 16, 0)
+        new_id = _id_factory(id_rng, issued)
+        candidates = [
+            m
+            for m in matters
+            if m["billing_arrangement"] == "HOURLY"
+            and m["fee_cap_amount"] is None
+            and m["matter_id"] not in splits_by_matter
+            and m["matter_id"] not in s4_matters
+            and m["matter_id"] not in off_cycle_used
+            and m["opened_date"] <= day
+            and (m["closed_date"] is None or m["closed_date"] >= day)
+            and HARBORLINE not in (
+                client_rows[m["client_id"]]["legal_name"],
+                client_rows[m["client_id"]]["display_name"],
+            )
+            and settings[m["client_id"]]["ledes_format"] == "NONE"
+        ]
+        off_cycle_rng.shuffle(candidates)
+        for matter in candidates:
+            matter_id = matter["matter_id"]
+            chosen: list[Row] = []
+            total = Decimal("0.00")
+            for t in pending_time.get(matter_id, []):
+                if (
+                    t["entry_id"] in billed_time
+                    or t["entry_date"] >= day
+                    or t["released_at"] >= issued
+                    or not t["is_billable"]
+                    or t["amount"] is None
+                    or t["rate"] is None
+                ):
+                    continue
+                if total + t["amount"] > high:
+                    continue
+                chosen.append(t)
+                total += t["amount"]
+                if total >= low:
+                    break
+            if not chosen or total < low:
+                continue
+            client_id = matter["client_id"]
+            settings_row = settings[client_id]
+            chosen_start = min(t["entry_date"] for t in chosen)
+            terms, time_items, expense_items = prebill_inputs_from_rows(
+                matter,
+                terms_by_matter.get(matter_id),
+                chosen,
+                [],
+                [],
+                billed_fees.get(matter_id, Decimal("0.00")),
+            )
+            draft = build_prebill(
+                chosen_start,
+                day - timedelta(days=1),
+                terms,
+                time_items,
+                expense_items,
+                guideline_sets[settings_row["guideline_set_id"]],
+            )
+            draft_total = draft.fees_total + draft.expenses_total - draft.adjustments_total
+            if not low <= draft_total <= high:
+                continue
+            prebill, lines = prebill_rows(
+                firm_id, new_id(), matter_id, matter["responsible_attorney_id"], draft, FINALIZED, new_id
+            )
+            included = [line for line in lines if line["included"]]
+            if not included:
+                continue
+            details: dict[uuid.UUID, dict[str, Any]] = {
+                line["time_entry_id"]: {
+                    "timekeeper_id": time_by_id[line["time_entry_id"]]["timekeeper_id"],
+                    "task_code": time_by_id[line["time_entry_id"]]["task_code"],
+                    "activity_code": time_by_id[line["time_entry_id"]]["activity_code"],
+                }
+                for line in included
+                if line["time_entry_id"] is not None
+            }
+            terms_row = terms_by_matter.get(matter_id)
+            built = invoice_rows(
+                firm_id,
+                prebill,
+                included,
+                [],
+                ["TBD-0"],
+                day,
+                due_date_for(day, client_rows[client_id]["payment_terms_days"]),
+                matter,
+                None,
+                timekeepers,
+                admin_id,
+                issued,
+                new_id,
+                layout=None if terms_row is None else terms_row["invoice_layout"],
+                ledes_format=settings_row["ledes_format"],
+                period_start=min(chosen_start, *(line["line_date"] for line in included)),
+                period_end=day - timedelta(days=1),
+                line_details=details,
+            )
+            payer = client_rows[client_id]
+            for invoice, invoice_lines in built:
+                invoice["status"] = "SENT"
+                invoice["sent_at"] = sent
+                invoice["sent_via"] = "EMAIL"
+                invoices.append(invoice)
+                invoice_line_rows.extend(invoice_lines)
+                keys.append(
+                    NumberingKey(
+                        invoice_id=invoice["invoice_id"],
+                        invoice_date=day,
+                        matter_number=matter["matter_number"],
+                        is_primary=True,
+                        client_name=payer["display_name"] or payer["legal_name"],
+                    )
+                )
+            billed_time.update(line["time_entry_id"] for line in included if line["time_entry_id"])
+            billed_fees[matter_id] = billed_fees.get(matter_id, Decimal("0.00")) + sum(
+                (inv["fees_total"] for inv, _ in built), Decimal("0.00")
+            )
+            off_cycle_used.add(matter_id)
+            return
+        raise ValueError(f"No matter can carry an off-cycle invoice dated {day}")
+
     month = calendar.H
     while month <= calendar.M2:
         period_start = month
         cut_off = month_end(month)
+        while off_cycle_queue and off_cycle_queue[0][0] <= cut_off:
+            run_off_cycle(*off_cycle_queue.pop(0))
         following = add_months(month, 1)
         created_at = local_instant(following, 9, 0)
         closed_at = local_instant(following.replace(day=8), 10, 0)
@@ -325,6 +469,8 @@ def build_billing_history(
                                 {"milestone_id": milestone_id, "billed_invoice_id": first_invoice_id}
                             )
         month = following
+    while off_cycle_queue:
+        run_off_cycle(*off_cycle_queue.pop(0))
 
     numbers, last = assign_invoice_numbers(keys)
     for invoice in invoices:
