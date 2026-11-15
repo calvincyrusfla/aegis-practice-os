@@ -244,8 +244,8 @@ export function renderInvoicesPanel(container, ctx, { focusInvoiceId = null } = 
       ['Adjustments', inv.adjustments_total],
       ['Total', inv.total],
     ];
-    detailPane.replaceChildren(
-      h('h2', { tabindex: '-1' }, (inv.invoice_number ?? 'Draft') + ' ', h('span', { class: pillClass(inv) }, statusLabel(inv))),
+    detailPane.replaceChildren(...[
+      h('h2', { tabindex: '-1' },(inv.invoice_number ?? 'Draft') + ' ', h('span', { class: pillClass(inv) }, statusLabel(inv))),
       h(
         'p',
         { class: 'muted' },
@@ -253,7 +253,7 @@ export function renderInvoicesPanel(container, ctx, { focusInvoiceId = null } = 
       ),
       inv.credit_of_invoice_number ? h('p', null, 'Credit against ' + inv.credit_of_invoice_number) : null,
       inv.sent_at ? h('p', { class: 'muted' }, 'Sent by ' + inv.sent_via + ' on ' + formatDate(inv.sent_at)) : null,
-      h('div', { class: 'invoices__actions' }, actions),
+      h('div', { class: 'invoices__actions' }, ...actions.filter(Boolean)),
       h(
         'table',
         { class: 'invoices__lines' },
@@ -303,7 +303,7 @@ export function renderInvoicesPanel(container, ctx, { focusInvoiceId = null } = 
             ),
           )
         : null,
-    );
+    ].filter(Boolean));
   }
 
   // ---- Filter bar ----

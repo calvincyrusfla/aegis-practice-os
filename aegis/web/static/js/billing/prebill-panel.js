@@ -355,7 +355,7 @@ export function renderPrebillPanel(container, ctx, prebillId, { onChanged, onClo
       { class: 'prebill__totals' },
       row('Fees', money(pb.fees_total)),
       row('Expenses', money(pb.expenses_total)),
-      row('Write-downs', '−' + money(pb.adjustments_total)),
+      row('Write-downs', (Number(pb.adjustments_total) === 0 ? '' : '−') + money(pb.adjustments_total)),
       row('Total', money(pb.total), ' prebill__total-row--grand'),
     );
   }
@@ -559,7 +559,7 @@ export function renderPrebillPanel(container, ctx, prebillId, { onChanged, onClo
           ? h(
               'span',
               { class: 'prebill__num prebill__writedown' },
-              '−' + money(line.writedown_amount) + ' (' + reasonLabel(line.writedown_reason) + ')',
+              (Number(line.writedown_amount) === 0 ? '' : '−') + money(line.writedown_amount) + ' ('+ reasonLabel(line.writedown_reason) + ')',
             )
           : null,
         hasWritedown ? h('span', { class: 'prebill__num prebill__net' }, 'Net ' + money(lineNet(line))) : null,
@@ -650,7 +650,7 @@ export function renderPrebillPanel(container, ctx, prebillId, { onChanged, onClo
           : null,
       );
     }
-    panel.replaceChildren(header(pb), h('div', { class: 'prebill__body' }, body));
+    panel.replaceChildren(header(pb), h('div', { class: 'prebill__body' }, body.filter(Boolean)));
     panel.scrollTop = scroll;
     if (initial && !key) {
       if (hadFocus) panel.querySelector('[data-focus="close"]')?.focus();

@@ -6,6 +6,8 @@
 .invoices__caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .invoices__table th, .invoices__lines th { text-align: left; font-size: var(--font-size-small); color: var(--color-ink-secondary); border-bottom: var(--hairline) solid var(--color-line); padding: var(--space-1) var(--space-2); }
 .invoices__table td, .invoices__lines td { height: var(--row-height); padding: 0 var(--space-2); border-bottom: var(--hairline) solid var(--color-line); }
+.invoices__table td:nth-child(1), .invoices__table td:nth-child(2), .invoices__table td:nth-child(3), .invoices__table td:nth-child(6), .invoices__table td:nth-child(7), .invoices__lines td:nth-child(1), .invoices__lines td:nth-child(3), .invoices__lines td:nth-child(4), .invoices__lines td:nth-child(5) { white-space: nowrap; }
+.invoices__table td:nth-child(5) { white-space: normal; }
 .invoices__row { cursor: pointer; }
 .invoices__row:hover { background: var(--color-well); }
 .invoices__row--selected { background: var(--color-well); }
