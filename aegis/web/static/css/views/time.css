@@ -51,6 +51,17 @@
   border-bottom: var(--hairline) solid var(--color-line);
 }
 .time-table th { font-size: var(--font-size-small); color: var(--color-ink-secondary); font-weight: 600; background: var(--color-well); }
+.time-table { display: block; overflow-x: auto; }
+.time-table tbody, .time-table thead { min-width: 100%; }
+.time-table th:nth-child(2), .time-table td:nth-child(2),
+.time-table th:nth-child(4), .time-table td:nth-child(4),
+.time-table th:nth-child(6), .time-table td:nth-child(6),
+.time-table th:nth-child(7), .time-table td:nth-child(7),
+.time-table th:nth-child(9), .time-table td:nth-child(9) { white-space: nowrap; }
+.time-table th:nth-child(4), .time-table td:nth-child(4),
+.time-table th:nth-child(9), .time-table td:nth-child(9) { text-align: right; }
+.time-table th:nth-child(3), .time-table td:nth-child(3) { min-width: 16ch; }
+.time-table th:nth-child(5), .time-table td:nth-child(5) { min-width: 24ch; width: 100%; }
 .time-table .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .time-table tr[data-entry]:focus-visible { outline-offset: -2px; }
 .time-table tr.is-selected { background: var(--color-well); }
