@@ -1,0 +1,29 @@
+.invoices__filters { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: end; margin-bottom: var(--space-3); }
+.invoices__field { display: grid; gap: var(--space-1); font-size: var(--font-size-small); color: var(--color-ink-secondary); }
+.invoices__split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-4); align-items: start; }
+.invoices__list, .invoices__detail { background: var(--color-card); border: var(--hairline) solid var(--color-line); border-radius: var(--radius); padding: var(--space-3); overflow-x: auto; }
+.invoices__table, .invoices__lines { width: 100%; border-collapse: collapse; }
+.invoices__caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.invoices__table th, .invoices__lines th { text-align: left; font-size: var(--font-size-small); color: var(--color-ink-secondary); border-bottom: var(--hairline) solid var(--color-line); padding: var(--space-1) var(--space-2); }
+.invoices__table td, .invoices__lines td { height: var(--row-height); padding: 0 var(--space-2); border-bottom: var(--hairline) solid var(--color-line); }
+.invoices__row { cursor: pointer; }
+.invoices__row:hover { background: var(--color-well); }
+.invoices__row--selected { background: var(--color-well); }
+.invoices__row:focus-visible, .invoices__detail :focus-visible, .invoices__filters :focus-visible, .invoices__pager :focus-visible { outline: var(--focus-ring-width) solid var(--color-focus); outline-offset: 2px; }
+.invoices__num, .invoices__money { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.invoices__money { text-align: right; }
+.invoices__pill { font-size: var(--font-size-small); padding: 0 var(--space-2); border-radius: var(--radius); background: var(--color-neutral-fill); color: var(--color-neutral-ink); white-space: nowrap; }
+.invoices__pill--sent { background: var(--color-good); color: var(--color-good-ink); }
+.invoices__pill--void { background: var(--color-critical); color: var(--color-critical-ink); }
+.invoices__pill--credit { background: var(--color-gold-fill); color: var(--color-gold-fill-ink); }
+.invoices__pager { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-3); }
+.invoices__info { flex: 1; font-size: var(--font-size-small); color: var(--color-ink-secondary); }
+.invoices__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: var(--space-3) 0; }
+.invoices__actions a.button { text-decoration: none; }
+.invoices__totals { display: grid; grid-template-columns: 1fr auto; gap: var(--space-1) var(--space-4); max-width: 280px; margin-left: auto; }
+.invoices__totals dt { color: var(--color-ink-secondary); }
+.invoices__totals dd { margin: 0; }
+.invoices__credits, .invoices__credit-lines { list-style: none; margin: 0; padding: 0; }
+.invoices__amount { width: 8em; font-family: var(--font-mono); }
+.invoices__message { margin: var(--space-2) 0; }
+@media (max-width: 900px) { .invoices__split { grid-template-columns: 1fr; } }
