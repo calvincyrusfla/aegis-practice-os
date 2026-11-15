@@ -150,7 +150,7 @@ export async function render(container, ctx) {
         dialog.remove();
         resolve(value);
       };
-      const submit = h('button', { type: 'button', class: 'btn btn--primary' }, 'Release with override');
+      const submit = h('button', { type: 'button', class: 'button button--primary' }, 'Release with override');
       submit.addEventListener('click', () => {
         const overrides = {};
         for (const { b, area } of fields) {
@@ -165,7 +165,7 @@ export async function render(container, ctx) {
         }
         finish(overrides);
       });
-      const cancel = h('button', { type: 'button', class: 'btn' }, 'Leave them as drafts');
+      const cancel = h('button', { type: 'button', class: 'button' }, 'Leave them as drafts');
       cancel.addEventListener('click', () => finish(null));
       dialog.addEventListener('cancel', () => resolve(null));
       dialog.append(
@@ -273,12 +273,12 @@ export async function render(container, ctx) {
       matterLine = h('div', { class: 'review__meta review__need-matter' }, 'Choose a matter');
     }
 
-    const acceptBtn = h('button', { type: 'button', class: 'btn btn--primary' }, 'Accept');
+    const acceptBtn = h('button', { type: 'button', class: 'button button--primary' }, 'Accept');
     acceptBtn.disabled = !hasMatter;
     acceptBtn.addEventListener('click', () => accept(s));
-    const editBtn = h('button', { type: 'button', class: 'btn' }, 'Edit');
+    const editBtn = h('button', { type: 'button', class: 'button' }, 'Edit');
     editBtn.addEventListener('click', () => startEdit(s));
-    const dismissBtn = h('button', { type: 'button', class: 'btn' }, 'Dismiss');
+    const dismissBtn = h('button', { type: 'button', class: 'button' }, 'Dismiss');
     dismissBtn.addEventListener('click', () => dismiss(s));
 
     return h(
@@ -314,10 +314,10 @@ export async function render(container, ctx) {
       load();
     });
 
-    const mergeBtn = h('button', { type: 'button', class: 'btn' }, 'Merge selected');
+    const mergeBtn = h('button', { type: 'button', class: 'button' }, 'Merge selected');
     mergeBtn.disabled = !canMerge(suggestions.filter((s) => state.selected.has(s.signal_id)));
     mergeBtn.addEventListener('click', merge);
-    const releaseBtn = h('button', { type: 'button', class: 'btn btn--primary' }, 'Release day');
+    const releaseBtn = h('button', { type: 'button', class: 'button button--primary' }, 'Release day');
     releaseBtn.addEventListener('click', releaseDay);
 
     const drafts = state.review.drafts || [];
