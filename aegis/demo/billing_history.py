@@ -185,47 +185,45 @@ def build_billing_history(
         (calendar.offset(offset), low, high) for offset, low, high in OFF_CYCLE_PLAN
     )
 
+    held: dict[uuid.UUID, tuple[date, date]] = {}
+    off_cycle_matter: dict[date, Row] = {}
+
+    def pick_time(
+        matter_id: uuid.UUID, day: date, window_start: date, low: Decimal, high: Decimal
+    ) -> tuple[list[Row], Decimal]:
+        issued = local_instant(day, 15, 0)
+        chosen: list[Row] = []
+        total = Decimal("0.00")
+        for t in pending_time.get(matter_id, []):
+            if (
+                t["entry_id"] in billed_time
+                or t["entry_date"] >= day
+                or t["entry_date"] < window_start
+                or t["released_at"] >= issued
+                or not t["is_billable"]
+                or t["amount"] is None
+                or t["rate"] is None
+            ):
+                continue
+            if total + t["amount"] > high:
+                continue
+            chosen.append(t)
+            total += t["amount"]
+            if total >= low:
+                break
+        return chosen, total
+
+    def is_held(matter_id: uuid.UUID, entry_date: date) -> bool:
+        window = held.get(matter_id)
+        return window is not None and window[0] <= entry_date < window[1]
+
     def run_off_cycle(day: date, low: Decimal, high: Decimal) -> None:
         issued = local_instant(day, 15, 0)
         sent = local_instant(day, 16, 0)
         new_id = _id_factory(id_rng, issued)
-        candidates = [
-            m
-            for m in matters
-            if m["billing_arrangement"] == "HOURLY"
-            and m["fee_cap_amount"] is None
-            and m["matter_id"] not in splits_by_matter
-            and m["matter_id"] not in s4_matters
-            and m["matter_id"] not in off_cycle_used
-            and m["opened_date"] <= day
-            and (m["closed_date"] is None or m["closed_date"] >= day)
-            and HARBORLINE not in (
-                client_rows[m["client_id"]]["legal_name"],
-                client_rows[m["client_id"]]["display_name"],
-            )
-            and settings[m["client_id"]]["ledes_format"] == "NONE"
-        ]
-        off_cycle_rng.shuffle(candidates)
-        for matter in candidates:
+        for matter in [off_cycle_matter[day]]:
             matter_id = matter["matter_id"]
-            chosen: list[Row] = []
-            total = Decimal("0.00")
-            for t in pending_time.get(matter_id, []):
-                if (
-                    t["entry_id"] in billed_time
-                    or t["entry_date"] >= day
-                    or t["released_at"] >= issued
-                    or not t["is_billable"]
-                    or t["amount"] is None
-                    or t["rate"] is None
-                ):
-                    continue
-                if total + t["amount"] > high:
-                    continue
-                chosen.append(t)
-                total += t["amount"]
-                if total >= low:
-                    break
+            chosen, total = pick_time(matter_id, day, held[matter_id][0], low, high)
             if not chosen or total < low:
                 continue
             client_id = matter["client_id"]
@@ -310,6 +308,36 @@ def build_billing_history(
             return
         raise ValueError(f"No matter can carry an off-cycle invoice dated {day}")
 
+    for day, low, high in off_cycle_queue:
+        window_start = max(add_months(day.replace(day=1), -3), calendar.H)
+        candidates = [
+            m
+            for m in matters
+            if m["billing_arrangement"] == "HOURLY"
+            and m["fee_cap_amount"] is None
+            and m["matter_id"] not in splits_by_matter
+            and m["matter_id"] not in s4_matters
+            and m["matter_id"] not in off_cycle_used
+            and m["opened_date"] <= day - timedelta(days=120)
+            and (m["closed_date"] is None or m["closed_date"] >= day)
+            and HARBORLINE not in (
+                client_rows[m["client_id"]]["legal_name"],
+                client_rows[m["client_id"]]["display_name"],
+            )
+            and settings[m["client_id"]]["ledes_format"] == "NONE"
+        ]
+        off_cycle_rng.shuffle(candidates)
+        for matter in candidates:
+            picked, picked_total = pick_time(matter["matter_id"], day, window_start, low, high)
+            if picked and picked_total >= low:
+                held[matter["matter_id"]] = (window_start, day)
+                off_cycle_matter[day] = matter
+                off_cycle_used.add(matter["matter_id"])
+                break
+        else:
+            raise ValueError(f"No matter can carry an off-cycle invoice dated {day}")
+    off_cycle_used.clear()
+
     month = calendar.H
     while month <= calendar.M2:
         period_start = month
@@ -351,6 +379,7 @@ def build_billing_history(
                 if t["entry_id"] not in billed_time
                 and t["entry_date"] <= cut_off
                 and t["released_at"] < created_at
+                and not is_held(matter_id, t["entry_date"])
             ]
             expense_rows = [
                 e

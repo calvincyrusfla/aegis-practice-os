@@ -10,9 +10,13 @@ from typing import Any
 import pytest
 from sqlalchemy import Engine, text
 
-from aegis.demo.billing_history import NumberingKey, assign_invoice_numbers
+from aegis.demo.billing_history import NumberingKey, assign_invoice_numbers, build_billing_history
+from aegis.demo.billing_setup_data import build_billing_setup
+from aegis.demo.clients import build_clients
 from aegis.demo.dates import DemoCalendar
 from aegis.demo.generate import generate
+from aegis.demo.people import build_people
+from aegis.demo.time_data import build_time
 from tests.test_demo_generate import ANCHOR, fresh_engine
 
 SEED = 2026
@@ -79,13 +83,24 @@ def _check_history(engine: Engine, anchor: date) -> None:
     calendar = DemoCalendar(anchor)
     m2_end = calendar.M1  # first day after M2
 
-    runs = _rows(engine, "SELECT status, period_start, cut_off FROM bill_runs ORDER BY cut_off")
+    runs = _rows(
+        engine,
+        "SELECT status, period_start, cut_off FROM bill_runs WHERE status = 'CLOSED' ORDER BY cut_off",
+    )
     assert len(runs) == 17
-    assert {r[0] for r in runs} == {"CLOSED"}
     assert runs[0][1] == calendar.H
     assert runs[-1][1] == calendar.M2
     assert runs[-1][2] == calendar.M1 - timedelta(days=1)
-    assert _rows(engine, "SELECT count(*) FROM prebills WHERE state <> 'FINALIZED'")[0][0] == 0
+    others = _rows(engine, "SELECT status, period_start FROM bill_runs WHERE status <> 'CLOSED'")
+    assert others == [("OPEN", calendar.M1)]
+    assert (
+        _rows(
+            engine,
+            "SELECT count(*) FROM prebills p JOIN bill_runs r USING (bill_run_id)"
+            " WHERE r.status = 'CLOSED' AND p.state <> 'FINALIZED'",
+        )[0][0]
+        == 0
+    )
 
     bad_dates = _rows(
         engine,
@@ -132,8 +147,10 @@ def _check_history(engine: Engine, anchor: date) -> None:
     assert (
         _rows(
             engine,
-            "SELECT 1 FROM prebills p LEFT JOIN invoices i"
-            " ON i.bill_run_id = p.bill_run_id AND i.matter_id = p.matter_id WHERE i.invoice_id IS NULL",
+            "SELECT 1 FROM prebills p JOIN bill_runs r ON r.bill_run_id = p.bill_run_id"
+            " LEFT JOIN invoices i"
+            " ON i.bill_run_id = p.bill_run_id AND i.matter_id = p.matter_id"
+            " WHERE r.status = 'CLOSED' AND i.invoice_id IS NULL",
         )
         == []
     )
@@ -262,6 +279,33 @@ def test_off_cycle_invoices(generated: Engine, generated_late: Engine, pg_admin_
     with fresh_engine(pg_admin_url) as engine:
         generate(engine, seed=SEED, anchor=date(2026, 12, 1))
         _check_off_cycle(engine, date(2026, 12, 1))
+
+
+@pytest.mark.parametrize(
+    "anchor",
+    [
+        date(2026, 11, 1),
+        date(2026, 11, 14),
+        date(2026, 11, 30),
+        date(2026, 12, 1),
+        date(2027, 1, 4),
+        date(2027, 3, 31),
+    ],
+)
+def test_off_cycle_selection_for_anchors(anchor: date) -> None:
+    calendar = DemoCalendar(anchor)
+    people = build_people(SEED, calendar)
+    clients = build_clients(SEED, calendar, people)
+    time_data = build_time(SEED, calendar, people, clients)
+    setup = build_billing_setup(SEED, calendar, people, clients)
+    history = build_billing_history(SEED, calendar, people, clients, time_data, setup)
+    off_cycle = sorted(
+        (i for i in history.invoices if i["bill_run_id"] is None), key=lambda i: i["invoice_date"]
+    )
+    assert len(off_cycle) == 5
+    for invoice, (offset, low, high, _near, _far) in zip(off_cycle, reversed(OFF_CYCLE), strict=True):
+        assert invoice["invoice_date"] == calendar.offset(offset)
+        assert low <= invoice["total"] <= high
 
 
 def test_determinism(pg_admin_url: str) -> None:
