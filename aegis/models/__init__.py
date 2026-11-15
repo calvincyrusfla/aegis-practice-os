@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from aegis.db import Base
+from aegis.models.accounting import AccountingAccount, AccountingJournalLine, AccountingSyncRun
 from aegis.models.ar import InvoiceAdjustment, InvoiceDispute, InvoiceReminder, Payment, PaymentApplication
 from aegis.models.billing import (
     BillRun,
@@ -28,7 +29,10 @@ from aegis.models.trust_recon import BankStatement, BankStatementLine, TrustReco
 metadata = Base.metadata
 
 __all__ = [
+    "AccountingAccount",
+    "AccountingJournalLine",
     "AccountingPeriod",
+    "AccountingSyncRun",
     "ActivitySignal",
     "AuditLog",
     "BankAccount",
