@@ -13,7 +13,7 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, insert, text
+from sqlalchemy import Engine, bindparam, insert, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError
 
@@ -35,6 +35,7 @@ ANCHOR = date(2026, 11, 13)
 PERIOD_START = date(2026, 11, 1)
 CUT_OFF = ANCHOR
 PAYMENT_TERMS = 45
+OTHER_PAYER_TERMS = 75
 MATTER_COUNT = 6
 HALF_SPLIT = (Decimal("80.00"), Decimal("20.00"))
 EQUIV_SPLIT = (Decimal("60.00"), Decimal("40.00"))
@@ -123,13 +124,32 @@ def world(pg_admin_url: str) -> Iterator[dict[str, Any]]:
                     for m in matters
                 ],
             )
-            # Matter 1 splits 80/20 and matter 5 splits 60/40 with another client.
-            for index, (first, second) in ((1, HALF_SPLIT), (5, EQUIV_SPLIT)):
+            # Matter 1 splits 80/20 and matter 5 splits 60/40, each with its own client that is not
+            # the client of any test matter.
+            others = (
+                connection.execute(
+                    text(
+                        "SELECT client_id FROM clients WHERE firm_id = :f AND client_id NOT IN :cs "
+                        "ORDER BY client_id LIMIT 2"
+                    ).bindparams(bindparam("cs", expanding=True)),
+                    {"f": firm_id, "cs": sorted({m["client_id"] for m in matters})},
+                )
+                .scalars()
+                .all()
+            )
+            assert len(others) == 2
+            # Matter 1's second payer pays on its own terms, so its 80/20 split has two due dates.
+            connection.execute(
+                text("UPDATE clients SET payment_terms_days = :d WHERE client_id = :c"),
+                {"d": OTHER_PAYER_TERMS, "c": others[0]},
+            )
+            first_payer_terms = connection.execute(
+                text("SELECT payment_terms_days FROM clients WHERE client_id = :c"),
+                {"c": matters[1]["client_id"]},
+            ).scalar_one()
+            assert first_payer_terms != OTHER_PAYER_TERMS
+            for index, (first, second), other in ((1, HALF_SPLIT, others[0]), (5, EQUIV_SPLIT, others[1])):
                 matter = matters[index]
-                other = connection.execute(
-                    text("SELECT client_id FROM clients WHERE client_id <> :c ORDER BY client_id LIMIT 1"),
-                    {"c": matter["client_id"]},
-                ).scalar_one()
                 matter["other_client_id"] = other
                 connection.execute(
                     insert(MatterSplitPayer.__table__),
@@ -170,9 +190,10 @@ def sign_in(world: dict[str, Any]) -> Iterator[Callable[[str], TestClient]]:
 
         def _sign_in(full_name: str) -> TestClient:
             client = stack.enter_context(TestClient(_app(settings, engine)))
-            options = client.get("/api/demo/sign-in-options").json()["options"]
-            user_id = next(o["user_id"] for o in options if o["full_name"] == full_name)
-            response = client.post("/api/session", json={"user_id": user_id})
+            # The sign-in options list only the first person per role, so look the user up directly.
+            with engine.connect() as connection:
+                user_id = _user_id(connection, full_name)
+            response = client.post("/api/session", json={"user_id": str(user_id)})
             assert response.status_code == 200, response.text
             return client
 
@@ -187,7 +208,12 @@ _TIME_SQL = (
 _EXPENSE_SQL = "SELECT * FROM expenses WHERE matter_id = :m AND status = 'RELEASED' ORDER BY expense_id"
 
 
-def _build_run(world: dict[str, Any], matters: list[dict[str, Any]], state: str = "READY") -> dict[str, Any]:
+def _build_run(
+    world: dict[str, Any],
+    matters: list[dict[str, Any]],
+    state: str = "READY",
+    period_start: date = PERIOD_START,
+) -> dict[str, Any]:
     """A bill run with one pre-bill per matter, built from the matter's released time (as the owner).
 
     The pre-bills are inserted in reverse matter order to show that finalize sorts by matter number.
@@ -204,7 +230,7 @@ def _build_run(world: dict[str, Any], matters: list[dict[str, Any]], state: str 
                     "bill_run_id": run_id,
                     "firm_id": world["firm_id"],
                     "name": f"Test run {run_id}",
-                    "period_start": PERIOD_START,
+                    "period_start": period_start,
                     "cut_off": CUT_OFF,
                     "status": "OPEN",
                     "created_by": world["eleanor"],
@@ -225,7 +251,7 @@ def _build_run(world: dict[str, Any], matters: list[dict[str, Any]], state: str 
             terms, time_items, expense_items = prebill_inputs_from_rows(
                 matter_row, None, time_rows, expense_rows, [], Decimal(0)
             )
-            draft = build_prebill(PERIOD_START, CUT_OFF, terms, time_items, expense_items)
+            draft = build_prebill(period_start, CUT_OFF, terms, time_items, expense_items)
             prebill, lines = prebill_rows(
                 world["firm_id"], run_id, matter["matter_id"], None, draft, state, uuid4
             )
@@ -325,6 +351,10 @@ def test_hourly_and_split_matters_finalize_into_numbered_invoices(
     assert stored[0]["due_date"] == CUT_OFF + timedelta(days=PAYMENT_TERMS)
     assert stored[1]["bill_to_client_id"] == split["client_id"]
     assert stored[2]["bill_to_client_id"] == split["other_client_id"]
+    # Each payer of the split is due on its own terms.
+    assert stored[2]["due_date"] == CUT_OFF + timedelta(days=OTHER_PAYER_TERMS)
+    assert stored[1]["due_date"] != stored[2]["due_date"]
+    assert all(row["invoice_id"].version == 7 for row in stored)
     line_total = _scalar(
         engine,
         "SELECT sum(l.amount - l.writedown_amount) FROM invoice_lines l "
@@ -487,10 +517,17 @@ def test_stored_invoices_equal_invoice_rows(
         datetime.now(UTC),
         uuid4,
         ledes_format=ledes,
-        period_start=PERIOD_START,
+        period_start=min(PERIOD_START, *(r["line_date"] for r in line_rows)),
         period_end=CUT_OFF,
         line_details=details,
     )
+    for want_invoice, _ in expected:
+        payer_days = _scalar(
+            engine,
+            "SELECT payment_terms_days FROM clients WHERE client_id = :c",
+            c=want_invoice["bill_to_client_id"],
+        )
+        want_invoice["due_date"] = due_date_for(CUT_OFF, payer_days)
 
     response = _post(sign_in("Hannah Kerr"), built["run_id"])
     assert response.status_code == 200, response.text
@@ -514,3 +551,26 @@ def test_stored_invoices_equal_invoice_rows(
             assert {k: got[k] for k in want if k not in _IGNORED_LINE} == {
                 k: v for k, v in want.items() if k not in _IGNORED_LINE
             }
+            assert got["invoice_line_id"].version == 7
+
+
+def test_invoice_period_starts_at_the_earliest_billed_line(
+    world: dict[str, Any], sign_in: Callable[[str], TestClient]
+) -> None:
+    engine: Engine = world["engine"]
+    matter = world["matters"][2]
+    # The run's period starts on the cut-off, so the released time and the Nov 2 expense are older.
+    built = _build_run(world, [matter], period_start=CUT_OFF)
+    prebill_id = built["prebills"][matter["matter_id"]]
+    earliest = _scalar(
+        engine, "SELECT min(line_date) FROM prebill_lines WHERE prebill_id = :p AND included", p=prebill_id
+    )
+    assert earliest < CUT_OFF
+
+    response = _post(sign_in("Hannah Kerr"), built["run_id"])
+    assert response.status_code == 200, response.text
+
+    stored = _rows(engine, "SELECT * FROM invoices WHERE bill_run_id = :r", r=built["run_id"])
+    assert stored
+    assert {r["period_start"] for r in stored} == {earliest}
+    assert {r["period_end"] for r in stored} == {CUT_OFF}

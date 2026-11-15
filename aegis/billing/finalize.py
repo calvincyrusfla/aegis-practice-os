@@ -12,16 +12,17 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import Any, cast
-from uuid import UUID, uuid4
+from typing import Any
+from uuid import UUID
 
-from sqlalchemy import CursorResult, func, insert, select, text, update
+from sqlalchemy import func, insert, select, text, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from aegis.auth.permissions import Permission, require_matter_access, require_permission
 from aegis.billing.prebill import Split
 from aegis.billing.rows import due_date_for, invoice_rows
+from aegis.core.ids import uuid7
 from aegis.errors import AegisError, NotFound, from_db_message
 from aegis.models.billing import (
     BillRun,
@@ -169,6 +170,18 @@ def _finalize_prebill(
         ).scalar_one()
         for _ in range(max(len(payers), 1))
     ]
+    payer_ids = {p.client_id for p in payers} - {matter.client_id}
+    terms_days: dict[UUID, int | None] = {matter.client_id: client.payment_terms_days}
+    if payer_ids:
+        terms_days.update(
+            session.execute(
+                select(Client.client_id, Client.payment_terms_days).where(Client.client_id.in_(payer_ids))
+            )
+            .tuples()
+            .all()
+        )
+    # Time or expenses older than the run's period still belong on the invoice's period.
+    period_start = min(run.period_start, *(line.line_date for line in lines))
     issued_at = datetime.now(UTC)
     try:
         built = invoice_rows(
@@ -184,13 +197,18 @@ def _finalize_prebill(
             timekeepers,
             user.user_id,
             issued_at,
-            uuid4,
+            uuid7,
             layout=None if terms is None else terms.invoice_layout,
             ledes_format=None if settings is None else settings.ledes_format,
-            period_start=run.period_start,
+            period_start=period_start,
             period_end=run.cut_off,
             line_details=details,
         )
+        for invoice, _ in built:
+            payer = invoice["bill_to_client_id"]
+            if payer not in terms_days:
+                raise ValueError("A payer of the split is not a client of this firm")
+            invoice["due_date"] = due_date_for(run.cut_off, terms_days[payer])
     except ValueError as exc:
         raise AegisError(
             "INVALID_PREBILL", f"The pre-bill for matter {matter.matter_number} cannot be invoiced: {exc}"
@@ -244,7 +262,7 @@ def _mark_billed(
         .values(status="BILLED")
         .execution_options(synchronize_session=False)
     )
-    if cast("CursorResult[Any]", result).rowcount != len(ids):
+    if result.rowcount != len(ids):
         raise WrongState(
             f"Some time or expenses on the pre-bill for matter {matter_number} are no longer released, "
             "so it cannot be finalized. Build the pre-bill again."
