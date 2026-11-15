@@ -17,7 +17,7 @@ export const STATE_LABELS = {
 /** Short names for the move buttons. */
 export const STATE_SHORT = {
   BUILT: 'Built',
-  ATTORNEY_REVIEW: 'Review',
+  ATTORNEY_REVIEW: 'Attorney',
   READY: 'Ready',
   HELD: 'Held',
 };
