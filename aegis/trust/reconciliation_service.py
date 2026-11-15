@@ -96,7 +96,10 @@ class TrustReconciliationService:
             )
 
     def _write(self, reason: str, action: Callable[[], T]) -> T:
-        """Run ``action`` and flush in a savepoint with the audit reason set; guard errors become AegisError."""
+        """Run ``action`` and flush in a savepoint with the audit reason set.
+
+        Guard errors become AegisError.
+        """
         with with_reason(self.session, reason):
             try:
                 with self.session.begin_nested():
@@ -116,7 +119,10 @@ class TrustReconciliationService:
             )
         ).scalar_one_or_none()
         if account is None:
-            raise NotFound("BANK_ACCOUNT_NOT_FOUND", "That bank account does not exist. Pick one from the list.")
+            raise NotFound(
+                "BANK_ACCOUNT_NOT_FOUND",
+                "That bank account does not exist. Pick one from the list.",
+            )
         if account.kind != "TRUST":
             raise AegisError(
                 "STATEMENT_NOT_TRUST",
@@ -133,7 +139,8 @@ class TrustReconciliationService:
         ).scalar_one_or_none()
         if row is None:
             raise NotFound(
-                "RECONCILIATION_NOT_FOUND", "That reconciliation does not exist. Reload the list and try again."
+                "RECONCILIATION_NOT_FOUND",
+                "That reconciliation does not exist. Reload the list and try again.",
             )
         return row
 
@@ -153,14 +160,16 @@ class TrustReconciliationService:
         self._trust_account(bank_account_id)
         if period_end < period_start:
             raise AegisError(
-                "STATEMENT_PERIOD", "The statement ends before it starts. Check the period dates and try again."
+                "STATEMENT_PERIOD",
+                "The statement ends before it starts. Check the period dates and try again.",
             )
         cleaned: list[tuple[date, Decimal, str, str | None]] = []
         for posted_on, amount, description, reference in lines:
             value = to_money(amount)
             if value == 0:
                 raise AegisError(
-                    "STATEMENT_LINE_AMOUNT", "A statement line cannot be for 0.00. Remove it or enter the amount."
+                    "STATEMENT_LINE_AMOUNT",
+                    "A statement line cannot be for 0.00. Remove it or enter the amount.",
                 )
             cleaned.append((posted_on, value, description.strip() or "Statement line", reference))
 
@@ -225,7 +234,9 @@ class TrustReconciliationService:
             )
         return items, numbers
 
-    def _run(self, bank_account_id: UUID, period_end: date, supersedes_id: UUID | None) -> ReconciliationResult:
+    def _run(
+        self, bank_account_id: UUID, period_end: date, supersedes_id: UUID | None
+    ) -> ReconciliationResult:
         statement = self.session.execute(
             select(BankStatement).where(
                 BankStatement.firm_id == self.user.firm_id,
@@ -407,7 +418,7 @@ class TrustReconciliationService:
         return list(self.session.scalars(stmt))
 
     def status_by_month(self, as_of: date, since: date | None = None) -> list[MonthStatus]:
-        """Per trust account and month, from ``since`` (default: the account's first ledger entry) to ``as_of``."""
+        """Per trust account and month, from ``since`` (default: first ledger entry) to ``as_of``."""
         self._need(Permission.view_trust, "view trust reconciliations")
         accounts = list(
             self.session.scalars(
@@ -425,7 +436,9 @@ class TrustReconciliationService:
                 select(TrustLedgerEntry.bank_account_id, func.min(TrustLedgerEntry.transaction_date))
                 .where(TrustLedgerEntry.firm_id == self.user.firm_id)
                 .group_by(TrustLedgerEntry.bank_account_id)
-            ).tuples()
+            )
+            .tuples()
+            .all()
         )
         found: dict[tuple[UUID, date], tuple[str, UUID]] = {}
         rows = self.session.execute(
