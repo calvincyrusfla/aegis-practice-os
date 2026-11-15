@@ -31,6 +31,23 @@ the permissions of all their roles. `x` means the role has the permission.
 | view_audit_log | x | x | | | | | | x |
 | reset_demo | demo only | demo only | demo only | demo only | demo only | demo only | demo only | demo only |
 
+## A/R actions
+
+No new permissions are added; the A/R actions (rules in `docs/ar-rules.md`) use existing ones.
+
+| Action | Permission | Roles |
+|--------|------------|-------|
+| Record a payment | record_payments | MANAGING_PARTNER, PARTNER, BILLING_ADMIN, BOOKKEEPER |
+| Apply a payment to invoices | record_payments | same |
+| Return a payment (bounced check, ACH return) | record_payments | same |
+| Credit an invoice | record_payments | same |
+| Write off an invoice balance | write_off | MANAGING_PARTNER, PARTNER, BILLING_ADMIN |
+| Send a payment reminder | record_payments | same as record a payment |
+| Open or resolve an invoice dispute | record_payments | same as record a payment |
+
+A payment with method `TRUST` is created by applying trust to an invoice and follows the trust
+permissions (`docs/trust-rules.md`), not these.
+
 ## Ethical walls
 
 A row in `ethical_walls` blocks one user from one matter. A walled user is denied access to
