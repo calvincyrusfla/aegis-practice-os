@@ -21,6 +21,7 @@ from typing import Any
 
 from sqlalchemy import Engine, text
 
+from aegis.demo.billing_setup_data import build_billing_setup, write_billing_setup
 from aegis.demo.clients import build_clients
 from aegis.demo.dates import DemoCalendar, default_anchor
 from aegis.demo.people import build_people
@@ -52,6 +53,7 @@ def generate(engine: Engine, seed: int = DEFAULT_SEED, anchor: date | None = Non
     people = build_people(seed, calendar)
     clients = build_clients(seed, calendar, people)
     time_data = build_time(seed, calendar, people, clients)
+    billing_setup = build_billing_setup(seed, calendar, people, clients)
     counts: dict[str, int] = {}
 
     with engine.begin() as connection:
@@ -75,4 +77,5 @@ def generate(engine: Engine, seed: int = DEFAULT_SEED, anchor: date | None = Non
         _insert(connection, counts, "matter_team", clients.matter_team)
         _insert(connection, counts, "ethical_walls", clients.ethical_walls)
         write_time(connection, counts, time_data)
+        write_billing_setup(connection, counts, billing_setup)
     return GenerationSummary(seed=seed, anchor=anchor, counts=counts)
