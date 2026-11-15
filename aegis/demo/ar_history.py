@@ -19,6 +19,7 @@ from __future__ import annotations
 import itertools
 import random
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -85,9 +86,14 @@ def build_ar_history(
     people: PeopleData,
     clients: ClientsData,
     history: BillingHistoryData,
+    trust_paid: Mapping[uuid.UUID, Decimal] | None = None,
 ) -> ArHistoryData:
-    """Payments, credits, reminders and disputes. Deterministic for a seed and anchor."""
+    """Payments, credits, reminders and disputes. Deterministic for a seed and anchor.
+
+    ``trust_paid`` is the amount of each invoice already paid from trust; only the rest is paid here.
+    """
     rng = module_rng(seed, "ar_history")
+    from_trust: Mapping[uuid.UUID, Decimal] = trust_paid or {}
     firm_id = people.firm_id
     bookkeeper_id = people.user_ids[BOOKKEEPER_INITIALS]
     partner_id = people.user_ids[MANAGING_PARTNER_INITIALS]
@@ -124,6 +130,7 @@ def build_ar_history(
         if i["split_percent"] == Decimal("100.00")
         and not is_harborline(i["bill_to_client_id"])
         and i["total"] > 0
+        and i["invoice_id"] not in from_trust
         and i["invoice_date"] + timedelta(days=LATE_PAYMENT_DAYS) <= last_day
     ]
     if not late_candidates:
@@ -131,21 +138,23 @@ def build_ar_history(
     late = rng.choice(late_candidates)
 
     for invoice in earlier:
-        if invoice["total"] <= 0:
+        due = invoice["total"] - from_trust.get(invoice["invoice_id"], _ZERO)
+        if due <= 0:
             continue
         if invoice is late:
             paid_on = invoice["invoice_date"] + timedelta(days=LATE_PAYMENT_DAYS)
         else:
             paid_on = min(_sent_date(invoice) + timedelta(days=rng.randint(10, 45)), last_day)
-        planned.append((invoice, invoice["total"], paid_on))
+        planned.append((invoice, due, paid_on))
 
     paid_count = int(len(m2_run) * M2_PAID_SHARE)
     for invoice in m2_run[:paid_count]:
-        if invoice["total"] <= 0:
+        due = invoice["total"] - from_trust.get(invoice["invoice_id"], _ZERO)
+        if due <= 0:
             continue
         paid_on = min(_sent_date(invoice) + timedelta(days=rng.randint(10, 30)), last_day)
-        planned.append((invoice, invoice["total"], paid_on))
-    m2_open = [i for i in m2_run[paid_count:] if i["total"] > 0]
+        planned.append((invoice, due, paid_on))
+    m2_open = [i for i in m2_run[paid_count:] if i["total"] > 0 and i["invoice_id"] not in from_trust]
 
     partial = off_cycle.get(-40)
     if partial is None:
@@ -208,6 +217,7 @@ def build_ar_history(
             for i in earlier
             if i is not late
             and i["total"] > 0
+            and i["invoice_id"] not in from_trust
             and _sent_date(i) <= received_on
             and pay_dates.get(i["invoice_id"], last_day) > returned_on
         ]
