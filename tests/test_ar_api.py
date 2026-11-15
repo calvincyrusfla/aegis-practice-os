@@ -164,7 +164,7 @@ def test_check_payment_auto_applies(world: dict[str, Any], sign_in: Callable[[st
 
 
 def test_associate_is_refused(world: dict[str, Any], sign_in: Callable[[str], TestClient]) -> None:
-    brandt = sign_in("Samuel Brandt")
+    brandt = sign_in("Daniel Okafor")
     payment = {
         "client_id": str(world["matter"].client_id),
         "received_on": "2026-12-10",
@@ -188,7 +188,9 @@ def test_associate_is_refused(world: dict[str, Any], sign_in: Callable[[str], Te
     }
     refused = brandt.post(f"{BASE}/invoices/{world['wipe']}/write-off", json=write_off)
     assert refused.status_code == 403 and refused.json()["code"] == "PERMISSION_DENIED"
-    credit = brandt.post(f"{BASE}/invoices/{world['credit']}/credit", json={**write_off, "reason_code": "OTHER"})
+    credit = brandt.post(
+        f"{BASE}/invoices/{world['credit']}/credit", json={**write_off, "reason_code": "OTHER"}
+    )
     assert credit.status_code == 403 and credit.json()["code"] == "PERMISSION_DENIED"
 
 
@@ -201,7 +203,7 @@ def test_credit_write_off_and_dispute_round_trip(
     start = kerr.get(account, params={"as_of": AS_OF})
     assert start.status_code == 200, start.text
     assert start.json()["total"] == "550.00" and start.json()["balance"] == "550.00"
-    assert start.json()["bucket"] == "0-30" and start.json()["applications"] == []
+    assert start.json()["bucket"] == "31-60" and start.json()["applications"] == []
 
     credit = kerr.post(
         f"{BASE}/invoices/{invoice}/credit",
@@ -291,7 +293,7 @@ def test_validation_and_missing(world: dict[str, Any], sign_in: Callable[[str], 
 
 
 def test_trust_application_errors(world: dict[str, Any], sign_in: Callable[[str], TestClient]) -> None:
-    brandt = sign_in("Samuel Brandt")
+    brandt = sign_in("Daniel Okafor")
     refused = brandt.post(
         f"{BASE}/invoices/{world['pay']}/trust-application",
         json={"amount": "10.00", "applied_on": "2026-12-10"},
@@ -303,7 +305,8 @@ def test_trust_application_errors(world: dict[str, Any], sign_in: Callable[[str]
     )
     assert missing.status_code == 404 and missing.json()["code"] == "INVOICE_NOT_FOUND"
     bad = kerr.post(
-        f"{BASE}/invoices/{world['pay']}/trust-application", json={"amount": "abc", "applied_on": "2026-12-10"}
+        f"{BASE}/invoices/{world['pay']}/trust-application",
+        json={"amount": "abc", "applied_on": "2026-12-10"},
     )
     assert bad.status_code == 400 and bad.json()["code"] == "INVALID_AMOUNT"
     unknown = kerr.post(f"{BASE}/trust-requests/{MISSING}/settle")
