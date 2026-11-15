@@ -220,6 +220,5 @@ def test_random_allocations_sum_exactly_and_never_exceed() -> None:
             assert 0 < a.amount <= balances[a.invoice_id]
             assert a.amount == a.amount.quantize(D("0.01"))
         if rest > 0:
-            assert all(
-                balances[i.invoice_id] == 0 or any(a.invoice_id == i.invoice_id for a in allocs) for i in items
-            )
+            allocated = {a.invoice_id for a in allocs}
+            assert all(balances[i.invoice_id] == 0 or i.invoice_id in allocated for i in items)
