@@ -181,20 +181,43 @@ def _ids(response: Any) -> set[str]:
 def test_list_filters_and_paging(world: dict[str, Any], sign_in: Callable[[str], TestClient]) -> None:
     kerr = sign_in("Hannah Kerr")
     everything = kerr.get(BASE)
+    # The demo billing history already holds hundreds of invoices; the test's own are the newest.
     assert {world["sent"], world["issued"], world["hidden"]} <= _ids(everything)
     body = everything.json()
-    assert body["total_count"] == len(body["invoices"]) and body["page"] == 1 and body["page_size"] == 50
+    with world["engine"].connect() as conn:
+        db_total = conn.execute(text("SELECT count(*) FROM invoices")).scalar_one()
+    assert body["total_count"] == db_total >= 3
+    assert body["page"] == 1 and body["page_size"] == 50
+    assert len(body["invoices"]) == min(50, db_total)
+    # Paging returns the remaining ones, each invoice exactly once.
+    seen = [i["invoice_id"] for i in body["invoices"]]
+    page = 2
+    while len(seen) < db_total:
+        rest = kerr.get(BASE, params={"page": page}).json()["invoices"]
+        assert rest
+        seen.extend(i["invoice_id"] for i in rest)
+        page += 1
+    assert len(seen) == len(set(seen)) == db_total
+    assert {world["sent"], world["issued"], world["hidden"]} <= set(seen)
     summary = next(i for i in body["invoices"] if i["invoice_id"] == world["issued"])
     assert summary["total"] == "550.00" and summary["fees_total"] == "500.00"
     assert summary["expenses_total"] == "50.00" and summary["status"] == "ISSUED"
     assert summary["credit_of_invoice_number"] is None and summary["sent_at"] is None
 
-    assert _ids(kerr.get(BASE, params={"status": "SENT"})) == {world["sent"]}
-    assert _ids(kerr.get(BASE, params={"matter_id": str(world["other"].matter_id)})) == {world["hidden"]}
-    assert world["hidden"] in _ids(kerr.get(BASE, params={"client_id": str(world["other"].client_id)}))
+    # The history's invoices are all dated before December 2026, so a date window isolates the test's own.
+    december = {"from": "2026-12-01", "to": "2026-12-31"}
+    assert _ids(kerr.get(BASE, params={"status": "SENT", **december})) == {world["sent"]}
+    by_matter = kerr.get(BASE, params={"matter_id": str(world["other"].matter_id), **december})
+    assert _ids(by_matter) == {world["hidden"]}
+    by_client = kerr.get(BASE, params={"client_id": str(world["other"].client_id), **december})
+    assert world["hidden"] in _ids(by_client)
     window = kerr.get(BASE, params={"from": "2026-12-02", "to": "2026-12-02"})
     assert _ids(window) == {world["issued"]}
-    assert _ids(kerr.get(BASE, params={"q": world["other"].matter_number})) >= {world["hidden"]}
+    by_text = kerr.get(BASE, params={"q": world["other"].matter_number, **december})
+    assert _ids(by_text) >= {world["hidden"]}
+    # Without the window, the history's SENT invoices are listed too.
+    all_sent = kerr.get(BASE, params={"status": "SENT"}).json()
+    assert all_sent["total_count"] > 1 and all_sent["invoices"]
     number = summary["invoice_number"]
     assert _ids(kerr.get(BASE, params={"q": number.lower()})) == {world["issued"]}
     assert _ids(kerr.get(BASE, params={"q": "no-such-text-anywhere"})) == set()
