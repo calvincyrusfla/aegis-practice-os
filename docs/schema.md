@@ -538,6 +538,97 @@ invoice_date)` is `SECURITY DEFINER`: it creates the counter row for the year if
 locks it `FOR UPDATE`, adds one and returns `INV-YY-NNNN` (the first number is `INV-YY-1001`).
 Numbers are gapless and unique per firm and year, also under concurrent calls.
 
+## A/R (migration 0006)
+
+Migration `0006_ar` adds five firm-scoped tables with row-level security, the audit trigger
+and the guards below. Money is `NUMERIC(14,2)`. The rules behind them are in
+`docs/ar-rules.md`. Guard errors are raised with `ERRCODE = 'P0001'` and the message
+`CODE: sentence`.
+
+### payments
+
+`payment_id`, `client_id` (the payer, references `clients`), `received_on` (DATE), `method`
+(`CHECK`, `ACH`, `WIRE`, `CARD`, `CASH`, `TRUST`), `reference_number` (VARCHAR(100),
+optional), `amount` (more than 0), `bank_account_id` (references `bank_accounts`: an
+`OPERATING` account, or for `TRUST` the trust account the money came from), `trust_entry_id`
+(optional, references `trust_ledger_entries.entry_id`, unique), `status` (`RECEIVED`,
+`RETURNED`; default `RECEIVED`), `returned_on` (DATE, optional), `return_reason` (TEXT,
+optional), `memo` (TEXT, optional), `created_by` (references `users`), `created_at`,
+`updated_at`. Index `(firm_id, client_id, received_on)`.
+
+Checks: `trust_entry_id` is set exactly when `method` is `TRUST`; `returned_on` and
+`return_reason` are both set exactly when `status` is `RETURNED`, and `returned_on` is not
+before `received_on`.
+
+### payment_applications
+
+Append-only. `application_id`, `payment_id`, `invoice_id`, `amount` (never 0), `applied_on`
+(DATE), `reverses_application_id` (optional, references `payment_applications`, unique),
+`created_by`, `created_at`. Indexes on `(invoice_id)` and `(payment_id)`.
+
+Check: `amount` is negative exactly when `reverses_application_id` is set. The trigger also
+requires a reversal's amount to equal minus the amount it reverses.
+
+### invoice_adjustments
+
+Append-only. `adjustment_id`, `invoice_id`, `kind` (`CREDIT`, `WRITE_OFF`), `amount` (more
+than 0), `adjusted_on` (DATE), `reason_code` (VARCHAR(40): `COURTESY`, `BILLING_ERROR`,
+`SMALL_BALANCE`, `UNCOLLECTIBLE`, `SETTLEMENT`, `OTHER`), `note` (TEXT, required),
+`created_by`, `created_at`. A credit memo (an invoice with `credit_of_invoice_id`) stays a
+separate document; an adjustment reduces one invoice's balance without a new invoice.
+
+### invoice_reminders
+
+`reminder_id`, `invoice_id`, `level` (SMALLINT, 1 to 3), `sent_on` (DATE), `channel`
+(`EMAIL`, `PORTAL`, `PRINT`), `created_by`, `created_at`. Unique `(invoice_id, level)`.
+Append-only.
+
+### invoice_disputes
+
+`dispute_id`, `invoice_id`, `opened_on` (DATE), `reason` (TEXT, required), `status` (`OPEN`,
+`RESOLVED`; default `OPEN`), `resolved_on` (DATE, optional), `resolution` (TEXT, optional),
+`created_by`, `created_at`, `updated_at`. A check requires `resolved_on` and `resolution`
+exactly when `status` is `RESOLVED`, and `resolved_on` not before `opened_on`. A partial
+unique index allows at most one `OPEN` dispute per invoice.
+
+### Functions and guards
+
+`aegis_invoice_balance(p_invoice uuid)` returns `numeric`, `STABLE`: `invoices.total` minus
+the sum of `payment_applications.amount` minus the sum of `invoice_adjustments.amount` for
+the invoice. `EXECUTE` is granted to `aegis_app`.
+
+| Guard | Case | Error code |
+|-------|------|------------|
+| Before insert on `payment_applications` | Locks the invoice row and the payment row with `FOR UPDATE`, which serialises concurrent applications | |
+| | Invoice not `ISSUED` or `SENT`, or a credit memo | `INVOICE_NOT_OPEN` |
+| | Payment is `RETURNED` (except reversal rows written by `aegis_ar_return_payment`) | `PAYMENT_RETURNED` |
+| | Positive amount above `aegis_invoice_balance` | `OVER_APPLIED_INVOICE` |
+| | The payment's applications would exceed its amount | `OVER_APPLIED_PAYMENT` |
+| | Invoice `bill_to_client_id` differs from the payment's `client_id` | `PAYER_MISMATCH` |
+| | Method `TRUST` and the invoice matter differs from the trust entry's matter | `TRUST_MATTER_MISMATCH` |
+| | `applied_on` before the payment's `received_on` or the invoice date | `APPLIED_TOO_EARLY` |
+| | `applied_on` in a locked period (`aegis_assert_period_open`) | `PERIOD_LOCKED` |
+| Before insert on `invoice_adjustments` | Same invoice lock and `INVOICE_NOT_OPEN` check | `INVOICE_NOT_OPEN` |
+| | Amount above the open balance | `OVER_ADJUSTED` |
+| | `adjusted_on` in a locked period, or before the invoice date | `PERIOD_LOCKED`, `APPLIED_TOO_EARLY` |
+| Before update or delete on `payment_applications` | Always refused | `APPLICATION_IMMUTABLE` |
+| Before update or delete on `invoice_adjustments` | Always refused | `ADJUSTMENT_IMMUTABLE` |
+| `payments` guard | `received_on` (at insert) or `returned_on` (when set) in a locked period | `PERIOD_LOCKED` |
+| | Update of anything but `status`, `returned_on`, `return_reason`, `memo`, `updated_at`, or a status change other than `RECEIVED` to `RETURNED`; any delete | `PAYMENT_IMMUTABLE` |
+| Reminders and disputes | `sent_on`, `opened_on` or `resolved_on` in a locked period | `PERIOD_LOCKED` |
+| | Reminder for an invoice whose balance is 0 | `INVOICE_PAID` |
+| | Reminder for an invoice with an `OPEN` dispute | `INVOICE_DISPUTED` |
+
+Reminders are append-only (update and delete refused).
+
+`aegis_ar_return_payment(p_payment uuid, p_returned_on date, p_reason text)` returns `void`
+and is `SECURITY INVOKER`; `EXECUTE` is granted to `aegis_app`. It locks the payment and
+refuses a payment that is not `RECEIVED` or whose method is `TRUST`
+(`TRUST_PAYMENT_RETURN`: trust reversals go through the trust ledger). It inserts one
+reversal row (negative amount, `reverses_application_id`, `applied_on = p_returned_on`) for
+every positive application not yet reversed, then sets `status` to `RETURNED`, `returned_on`
+and `return_reason`.
+
 ## Row-level security
 
 Every table except `firms` has `firm_id`, and row-level security is on for all of them. The
