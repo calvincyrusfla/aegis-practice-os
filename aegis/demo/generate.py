@@ -4,7 +4,8 @@ Creates the firm, its 14 users with roles, the bank accounts, 45 clients with co
 matters with teams, parties and the ethical wall, then the time data (aegis.demo.time_data):
 guideline sets, client billing settings, rate rules, time entries, suggestions and a timer, the
 billing setup with expenses (aegis.demo.billing_setup_data) and the billing history
-(aegis.demo.billing_history): 17 completed monthly bill runs with sent invoices.
+(aegis.demo.billing_history): 17 completed monthly bill runs with sent invoices, then the open
+M1 bill run and the accounting periods, H..M2 locked (aegis.demo.billing_current).
 
 Added in later batches:
 - prospects and the conflict-search data of section 6.4 (intake)
@@ -23,6 +24,12 @@ from typing import Any
 
 from sqlalchemy import Engine, text
 
+from aegis.demo.billing_current import (
+    build_current_run,
+    build_period_locks,
+    write_current_run,
+    write_period_locks,
+)
 from aegis.demo.billing_history import build_billing_history, write_billing_history
 from aegis.demo.billing_setup_data import build_billing_setup, write_billing_setup
 from aegis.demo.clients import build_clients
@@ -58,6 +65,10 @@ def generate(engine: Engine, seed: int = DEFAULT_SEED, anchor: date | None = Non
     time_data = build_time(seed, calendar, people, clients)
     billing_setup = build_billing_setup(seed, calendar, people, clients)
     billing_history = build_billing_history(seed, calendar, people, clients, time_data, billing_setup)
+    current_run = build_current_run(
+        seed, calendar, people, clients, time_data, billing_setup, billing_history
+    )
+    period_locks = build_period_locks(calendar, people, people.firm_id)
     counts: dict[str, int] = {}
 
     with engine.begin() as connection:
@@ -83,4 +94,7 @@ def generate(engine: Engine, seed: int = DEFAULT_SEED, anchor: date | None = Non
         write_time(connection, counts, time_data)
         write_billing_setup(connection, counts, billing_setup)
         write_billing_history(connection, counts, billing_history)
+        write_current_run(connection, counts, current_run)
+        # Last: the database refuses writes dated in a locked period.
+        write_period_locks(connection, counts, period_locks)
     return GenerationSummary(seed=seed, anchor=anchor, counts=counts)
