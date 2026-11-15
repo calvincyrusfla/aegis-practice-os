@@ -134,7 +134,8 @@ class _Book:
         return deterministic_uuid7(instant + timedelta(milliseconds=next(self.ticks)), self.id_rng)
 
     def client_name(self, matter: Row) -> str:
-        return str(self.client_rows[matter["client_id"]]["display_name"])
+        row = self.client_rows[matter["client_id"]]
+        return str(row["display_name"] or row["legal_name"])
 
     def _clearance(self, entry: Row, at: datetime) -> None:
         self.clearances.append(
