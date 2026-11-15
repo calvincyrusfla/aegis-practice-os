@@ -40,7 +40,7 @@ def _user(w: TrustWorld, permissions: frozenset[Permission] = RECONCILER) -> Ses
 
 def _today(engine: Engine, w: TrustWorld) -> date:
     with firm_session(engine, w.firm, w.requester) as session:
-        value = session.execute(text("SELECT aegis_trust_today(:f)"), {"f": w.firm}).scalar_one()
+        value = session.execute(text("SELECT (now() AT TIME ZONE 'America/New_York')::date")).scalar_one()
     assert isinstance(value, date)
     return value
 
