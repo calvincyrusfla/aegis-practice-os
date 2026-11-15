@@ -48,6 +48,20 @@ No new permissions are added; the A/R actions (rules in `docs/ar-rules.md`) use 
 A payment with method `TRUST` is created by applying trust to an invoice and follows the trust
 permissions (`docs/trust-rules.md`), not these.
 
+## Reports
+
+No new permissions are added; the standard reports (`docs/reports.md`) use existing ones.
+
+| Report | Permission | Roles |
+|--------|------------|-------|
+| time_detail, time_summary, productivity | run_reports; without view_all_time only the user's own rows | MANAGING_PARTNER, PARTNER, OF_COUNSEL, ASSOCIATE, BILLING_ADMIN, BOOKKEEPER (all rows for roles with view_all_time: MANAGING_PARTNER, PARTNER, OF_COUNSEL, BILLING_ADMIN) |
+| billing_register, realization, ar_aging, collections | run_reports | same roles as run_reports |
+| trust_ledger, trust_journal, trust_reconciliation_summary | view_trust | MANAGING_PARTNER, PARTNER, OF_COUNSEL, ASSOCIATE, PARALEGAL, BILLING_ADMIN, BOOKKEEPER |
+
+A timekeeper without `view_all_time` sees only their own rows in time_detail, time_summary and
+productivity, and the totals cover only those rows. Ethical walls always apply: rows for walled
+matters are left out of every report and every total.
+
 ## Ethical walls
 
 A row in `ethical_walls` blocks one user from one matter. A walled user is denied access to
