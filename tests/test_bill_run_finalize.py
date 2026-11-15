@@ -307,12 +307,22 @@ def test_hourly_and_split_matters_finalize_into_numbered_invoices(
     built = _build_run(world, [plain, split])
     plain_prebill = built["prebills"][plain["matter_id"]]
     split_prebill = built["prebills"][split["matter_id"]]
+    # The demo billing history already used numbers up to the counter for the invoice year.
+    last = _scalar(
+        engine,
+        "SELECT last_number FROM invoice_number_counters WHERE firm_id = :f AND year = :y",
+        f=world["firm_id"],
+        y=CUT_OFF.year,
+    )
+    assert last is not None
 
     response = _post(sign_in("Hannah Kerr"), built["run_id"])
     assert response.status_code == 200, response.text
     invoices = response.json()["invoices"]
 
-    assert [i["invoice_number"] for i in invoices] == ["INV-26-1001", "INV-26-1002", "INV-26-1003"]
+    assert [i["invoice_number"] for i in invoices] == [
+        f"INV-{CUT_OFF.year % 100:02d}-{last + offset:04d}" for offset in (1, 2, 3)
+    ]
     assert [i["matter_number"] for i in invoices] == [
         plain["matter_number"],
         split["matter_number"],

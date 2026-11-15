@@ -28,6 +28,7 @@ SECRET = "test-secret-key-for-the-session-cookie"
 ANCHOR = date(2026, 11, 13)
 CUT_OFF = "2026-10-31"
 DRAFT_DAY = "2026-10-29"
+M2_END = date(2026, 9, 30)  # last day of M2 for the anchor: the demo history billed up to here
 RUNS = "/api/billing/runs"
 PREBILLS = "/api/billing/prebills"
 HARBORLINE = "Harborline Mutual Insurance"
@@ -194,6 +195,11 @@ def _hold_and_close(client: TestClient, run_id: str) -> dict[str, Any]:
     return closed
 
 
+def _billed_count(engine: Engine) -> int:
+    rows = _owner(engine, "SELECT count(*) FROM time_entries WHERE status = 'BILLED'")
+    return int(rows[0][0])
+
+
 def _money(value: str) -> Decimal:
     return Decimal(value)
 
@@ -213,6 +219,7 @@ def test_full_run_builds_prebills_only_for_matters_with_content(
     sign_in: Callable[[str], TestClient], world: dict[str, Any]
 ) -> None:
     eleanor = sign_in("Eleanor Vance")
+    billed_before = _billed_count(world["engine"])
     run = _open(eleanor)
     assert run["name"] == "October 2026 run"
     assert run["period_start"] == "2026-10-01"
@@ -283,8 +290,14 @@ def test_full_run_builds_prebills_only_for_matters_with_content(
     assert closed["status"] == "CLOSED"
     assert closed["counts"]["HELD"] == len(prebills)
     assert _error(eleanor.post(f"{RUNS}/{run['run_id']}/close")) == "WRONG_STATE"
-    # Held items stay unbilled.
-    assert not _owner(world["engine"], "SELECT 1 FROM time_entries WHERE status = 'BILLED'")
+    # Held items stay unbilled: the demo history billed everything up to the end of M2 (September),
+    # and the run itself billed nothing. The cut-off is already in M1, so it builds from unbilled time.
+    assert _billed_count(world["engine"]) == billed_before
+    assert not _owner(
+        world["engine"],
+        "SELECT 1 FROM time_entries WHERE status = 'BILLED' AND entry_date > :m2_end",
+        m2_end=M2_END,
+    )
 
 
 @pytest.mark.db
