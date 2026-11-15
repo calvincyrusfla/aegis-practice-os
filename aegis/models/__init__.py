@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from aegis.db import Base
+from aegis.models.ar import InvoiceAdjustment, InvoiceDispute, InvoiceReminder, Payment, PaymentApplication
 from aegis.models.billing import (
     BillRun,
     Expense,
@@ -39,8 +40,11 @@ __all__ = [
     "Firm",
     "GuidelineSetRow",
     "Invoice",
+    "InvoiceAdjustment",
+    "InvoiceDispute",
     "InvoiceLine",
     "InvoiceNumberCounter",
+    "InvoiceReminder",
     "Matter",
     "MatterBillingTerms",
     "MatterFeeMilestone",
@@ -49,6 +53,8 @@ __all__ = [
     "MatterTeamMember",
     "MatterTrustBalance",
     "Party",
+    "Payment",
+    "PaymentApplication",
     "Prebill",
     "PrebillLine",
     "RateRuleRow",

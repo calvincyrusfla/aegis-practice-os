@@ -43,6 +43,11 @@ def test_metadata_has_every_core_table() -> None:
         "trust_hold_periods",
         "trust_deposit_clearances",
         "trust_disbursement_requests",
+        "payments",
+        "payment_applications",
+        "invoice_adjustments",
+        "invoice_reminders",
+        "invoice_disputes",
     }
     assert expected <= set(metadata.tables)
     assert "pending_amount" in metadata.tables["matter_trust_balances"].c
