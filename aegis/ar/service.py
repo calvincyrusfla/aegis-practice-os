@@ -294,7 +294,7 @@ class ARService:
 
     def aging(self, as_of: date) -> AgingReport:
         """Aging buckets per client over the open items, with open-dispute counts."""
-        items = self.open_items()
+        items = [i for i in self.open_items() if i.invoice_date <= as_of]
         try:
             rows: list[AgingRow] = aging_rows(items, as_of)
         except ValueError as exc:
