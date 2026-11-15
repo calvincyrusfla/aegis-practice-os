@@ -28,4 +28,14 @@
 .invoices__credits, .invoices__credit-lines { list-style: none; margin: 0; padding: 0; }
 .invoices__amount { width: 8em; font-family: var(--font-mono); }
 .invoices__message { margin: var(--space-2) 0; }
+.invoices__table td:nth-child(4), .invoices__table td:nth-child(5) { white-space: normal; overflow-wrap: anywhere; min-width: 8em; padding-top: var(--space-1); padding-bottom: var(--space-1); }
+.invoices__table td:nth-child(8), .invoices__table td:nth-child(7) { white-space: nowrap; }
+.invoices__list { min-width: 0; overflow-x: auto; }
+.invoices__detail { min-width: 0; }
+.invoice-account { margin-top: var(--space-4); }
+.invoice-account__table { margin-top: var(--space-3); }
+.invoice-account__caption { text-align: left; font-weight: 600; padding: var(--space-1) 0; }
+.invoice-account__field { display: grid; gap: var(--space-1); margin-top: var(--space-2); }
+.invoice-account__bucket { color: var(--color-ink-secondary); font-size: var(--font-size-small); }
+.invoice-account__disputed { margin-left: var(--space-2); }
 @media (max-width: 900px) { .invoices__split { grid-template-columns: 1fr; } }

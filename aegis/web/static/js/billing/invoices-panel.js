@@ -2,6 +2,7 @@
 
 import { h, ensureStylesheet, confirmDialog, debounce } from '../ui.js';
 import { formatMoney, formatDate } from '../format.js';
+import { renderInvoiceAccount } from './invoice-account.js';
 import {
   PAGE_SIZE,
   SEND_CHOICES,
@@ -238,6 +239,11 @@ export function renderInvoicesPanel(container, ctx, { focusInvoiceId = null } = 
       canVoid(inv, permissions) ? h('button', { type: 'button', class: 'button', onclick: () => doVoid(inv) }, 'Void') : null,
       canCredit(inv, permissions) ? h('button', { type: 'button', class: 'button', onclick: () => doCredit(inv) }, 'Credit memo') : null,
     ];
+    const showAccount = (inv.status === 'ISSUED' || inv.status === 'SENT') && !inv.credit_of_invoice_number;
+    const accountBox = showAccount ? h('section', { class: 'invoice-account' }) : null;
+    if (accountBox) {
+      renderInvoiceAccount(accountBox, ctx, inv.invoice_id, { dueDate: inv.due_date, onChanged: loadList });
+    }
     const totals = [
       ['Fees', inv.fees_total],
       ['Expenses', inv.expenses_total],
@@ -279,6 +285,7 @@ export function renderInvoicesPanel(container, ctx, { focusInvoiceId = null } = 
         { class: 'invoices__totals' },
         totals.flatMap(([label, value]) => [h('dt', null, label), h('dd', { class: 'invoices__money' }, formatMoney(value))]),
       ),
+      accountBox,
       (inv.credits ?? []).length > 0
         ? h(
             'div',
