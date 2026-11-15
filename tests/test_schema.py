@@ -48,6 +48,9 @@ def test_metadata_has_every_core_table() -> None:
         "invoice_adjustments",
         "invoice_reminders",
         "invoice_disputes",
+        "bank_statements",
+        "bank_statement_lines",
+        "trust_reconciliations",
     }
     assert expected <= set(metadata.tables)
     assert "pending_amount" in metadata.tables["matter_trust_balances"].c

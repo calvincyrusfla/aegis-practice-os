@@ -23,6 +23,7 @@ from aegis.models.platform import AccountingPeriod, AuditLog, Firm, Role, User, 
 from aegis.models.time import ActivitySignal, TimeEntry, Timer
 from aegis.models.trust import BankAccount, MatterTrustBalance, TrustLedgerEntry
 from aegis.models.trust_ops import TrustDepositClearance, TrustDisbursementRequest, TrustHoldPeriod
+from aegis.models.trust_recon import BankStatement, BankStatementLine, TrustReconciliation
 
 metadata = Base.metadata
 
@@ -31,6 +32,8 @@ __all__ = [
     "ActivitySignal",
     "AuditLog",
     "BankAccount",
+    "BankStatement",
+    "BankStatementLine",
     "BillRun",
     "Client",
     "ClientBillingSettings",
@@ -65,6 +68,7 @@ __all__ = [
     "TrustDisbursementRequest",
     "TrustHoldPeriod",
     "TrustLedgerEntry",
+    "TrustReconciliation",
     "User",
     "UserRole",
     "metadata",
