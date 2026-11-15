@@ -138,24 +138,37 @@ export function defaultCutOff(today = new Date()) {
   );
 }
 
-/** '#/billing?tab=invoices&invoice=..' or '#/billing?run=<id>&prebill=<id>' -> {tab, runId, prebillId, invoiceId}. */
+const HASH_TABS = ['invoices', 'receivables'];
+
+/**
+ * '#/billing?tab=invoices&invoice=..', '#/billing?tab=receivables&client=..' or '#/billing?run=<id>&prebill=<id>'
+ * -> {tab, runId, prebillId, invoiceId, clientId}. billingHash always writes the tab in the query, never as a
+ * path segment, so the section part of the hash stays '#/billing'. A path form such as '#/billing/receivables'
+ * is still read, for links written that way.
+ */
 export function parseBillingHash(hash) {
   const text = String(hash ?? '');
   const at = text.indexOf('?');
+  const path = (at >= 0 ? text.slice(0, at) : text).replace(/^#?\/?/, '').split('/');
   const params = new URLSearchParams(at >= 0 ? text.slice(at + 1) : '');
-  const tab = params.get('tab') === 'invoices' ? 'invoices' : 'runs';
+  const wanted = params.get('tab') || (path[0] === 'billing' ? path[1] : '') || '';
+  const tab = HASH_TABS.includes(wanted) ? wanted : 'runs';
   const runId = tab === 'runs' ? params.get('run') || null : null;
   const prebillId = runId ? params.get('prebill') || null : null;
   const invoiceId = tab === 'invoices' ? params.get('invoice') || null : null;
-  return { tab, runId, prebillId, invoiceId };
+  const clientId = tab === 'receivables' ? params.get('client') || null : null;
+  return { tab, runId, prebillId, invoiceId, clientId };
 }
 
 /** The inverse of parseBillingHash. */
-export function billingHash({ tab = 'runs', runId = null, prebillId = null, invoiceId = null } = {}) {
+export function billingHash({ tab = 'runs', runId = null, prebillId = null, invoiceId = null, clientId = null } = {}) {
   const params = new URLSearchParams();
   if (tab === 'invoices') {
     params.set('tab', 'invoices');
     if (invoiceId) params.set('invoice', invoiceId);
+  } else if (tab === 'receivables') {
+    params.set('tab', 'receivables');
+    if (clientId) params.set('client', clientId);
   } else if (runId) {
     params.set('run', runId);
     if (prebillId) params.set('prebill', prebillId);

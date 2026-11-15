@@ -71,6 +71,7 @@ export async function render(container, ctx) {
     runId: initial.runId,
     prebillId: initial.prebillId,
     invoiceId: initial.invoiceId,
+    clientId: initial.clientId,
     runs: null,
     run: null,
     busy: false,
@@ -95,32 +96,48 @@ export async function render(container, ctx) {
     { type: 'button', role: 'tab', id: 'billing-tab-invoices', class: 'billing__tab' },
     'Invoices',
   );
-  const tabs = h('div', { class: 'billing__tabs', role: 'tablist', 'aria-label': 'Billing' }, tabRuns, tabInvoices);
+  const tabReceivables = h(
+    'button',
+    { type: 'button', role: 'tab', id: 'billing-tab-receivables', class: 'billing__tab' },
+    'Receivables',
+  );
+  const TAB_BUTTONS = [
+    ['runs', tabRuns],
+    ['invoices', tabInvoices],
+    ['receivables', tabReceivables],
+  ];
+  const tabs = h(
+    'div',
+    { class: 'billing__tabs', role: 'tablist', 'aria-label': 'Billing' },
+    tabRuns,
+    tabInvoices,
+    tabReceivables,
+  );
   const body = h('div', { class: 'billing__body', role: 'tabpanel' });
   const root = h('div', { class: 'billing' }, h('h1', { class: 'billing__title' }, 'Billing'), tabs, body);
   container.replaceChildren(root);
 
   tabRuns.addEventListener('click', () => switchTab('runs'));
   tabInvoices.addEventListener('click', () => switchTab('invoices'));
+  tabReceivables.addEventListener('click', () => switchTab('receivables'));
   tabs.addEventListener('keydown', (event) => {
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
     event.preventDefault();
-    const next = state.tab === 'runs' ? 'invoices' : 'runs';
+    const index = Math.max(0, TAB_BUTTONS.findIndex(([tab]) => tab === state.tab));
+    const step = event.key === 'ArrowRight' ? 1 : TAB_BUTTONS.length - 1;
+    const [next, button] = TAB_BUTTONS[(index + step) % TAB_BUTTONS.length];
     switchTab(next);
-    (next === 'runs' ? tabRuns : tabInvoices).focus();
+    button.focus();
   });
 
   function drawTabs() {
-    for (const [tab, button] of [
-      ['runs', tabRuns],
-      ['invoices', tabInvoices],
-    ]) {
+    for (const [tab, button] of TAB_BUTTONS) {
       const selected = state.tab === tab;
       button.setAttribute('aria-selected', String(selected));
       button.tabIndex = selected ? 0 : -1;
       button.classList.toggle('billing__tab--active', selected);
+      if (selected) body.setAttribute('aria-labelledby', button.id);
     }
-    body.setAttribute('aria-labelledby', state.tab === 'runs' ? tabRuns.id : tabInvoices.id);
   }
 
   function closePanelHandle() {
@@ -133,7 +150,8 @@ export async function render(container, ctx) {
     closePanelHandle();
     state.tab = tab;
     state.invoiceId = tab === 'invoices' ? extra.invoiceId ?? null : null;
-    if (tab === 'invoices') {
+    state.clientId = tab === 'receivables' ? extra.clientId ?? null : null;
+    if (tab !== 'runs') {
       state.runId = null;
       state.prebillId = null;
       state.run = null;
@@ -141,7 +159,51 @@ export async function render(container, ctx) {
     syncHash();
     drawTabs();
     if (tab === 'invoices') showInvoices();
+    else if (tab === 'receivables') showReceivables();
     else showRuns();
+  }
+
+  // ---- Receivables tab ----
+
+  async function showReceivables() {
+    const panel = h('div', { class: 'billing__receivables' }, h('p', { class: 'muted' }, 'Loading receivables…'));
+    body.replaceChildren(panel);
+    const token = ++panelToken;
+    let mod;
+    try {
+      mod = await import('../billing/receivables-panel.js');
+    } catch (error) {
+      mod = null;
+    }
+    if (!alive || token !== panelToken) return;
+    if (!mod || typeof mod.renderReceivablesPanel !== 'function') {
+      panel.replaceChildren(
+        h(
+          'div',
+          { class: 'card' },
+          h('h2', {}, 'Receivables'),
+          h('p', {}, 'The receivables screen could not be loaded.'),
+          h('p', { class: 'muted' }, 'Reload the page to try again.'),
+        ),
+      );
+      return;
+    }
+    panel.replaceChildren();
+    try {
+      const handle = await mod.renderReceivablesPanel(panel, ctx, {
+        clientId: state.clientId,
+        onClientChange: (clientId) => {
+          if (!alive || token !== panelToken) return;
+          state.clientId = clientId;
+          syncHash();
+        },
+      });
+      if (!alive || token !== panelToken) disposePanel(handle);
+      else panelHandle = handle;
+    } catch (error) {
+      if (!alive || token !== panelToken) return;
+      panel.replaceChildren(h('p', { class: 'error', role: 'alert' }, error && error.message ? error.message : String(error)));
+    }
   }
 
   // ---- Invoices tab ----
@@ -775,5 +837,6 @@ export async function render(container, ctx) {
 
   drawTabs();
   if (state.tab === 'invoices') await showInvoices();
+  else if (state.tab === 'receivables') await showReceivables();
   else await showRuns();
 }
