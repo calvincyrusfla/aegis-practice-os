@@ -371,10 +371,22 @@ def test_aging_totals_equal_open_balances(world: dict[str, Any]) -> None:
         assert report.grand_total == total > 0
         assert sum(report.bucket_totals.values(), Decimal("0.00")) == total
         assert sum((r.total for r in report.rows), Decimal("0.00")) == total
-        assert _code(lambda: svc.aging(_d("2026-01-01"))) == "INVALID_AGING"
         by_matter = svc.open_items(client_id=client, matter_id=world["matters"][0])
         assert len(by_matter) == 2
         assert svc.open_items(client_id=client, matter_id=world["matters"][1]) == []
+
+
+def test_aging_leaves_out_invoices_dated_after_as_of(world: dict[str, Any]) -> None:
+    client = _new_client(world, "Future Payer")
+    future = _invoice(world, client, "2026-12-20", "75.00")
+    with _as(world, "Victor Lund") as svc:
+        early = svc.aging(_d("2026-12-10"))
+        assert all(r.client_id != client for r in early.rows)
+        assert svc.invoice_account(future, _d("2026-12-10")).bucket is None
+        on_day = svc.aging(_d("2026-12-20"))
+        row = next(r for r in on_day.rows if r.client_id == client)
+        assert row.buckets["0-30"] == Decimal("75.00")
+        assert svc.invoice_account(future, _d("2026-12-20")).bucket == "0-30"
 
 
 def test_walls_hide_invoices(world: dict[str, Any]) -> None:
