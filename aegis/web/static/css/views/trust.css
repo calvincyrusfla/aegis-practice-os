@@ -1,0 +1,188 @@
+/* Trust section: tabs, balances, ledger panel, approvals. Colours come from tokens.css. */
+
+.trust__title {
+  margin: 0 0 12px;
+}
+
+.trust__tabs {
+  display: flex;
+  gap: 4px;
+  border-bottom: var(--hairline) solid var(--color-line);
+  margin-bottom: 16px;
+}
+
+.trust__tab {
+  background: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  padding: 8px 14px;
+  font: inherit;
+  color: var(--color-ink-secondary);
+  cursor: pointer;
+}
+
+.trust__tab--active {
+  color: var(--color-ink);
+  border-bottom-color: var(--color-gold-fill);
+  font-weight: 600;
+}
+
+.trust__tab:focus-visible,
+.trust__row:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.trust__accounts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.trust__account {
+  flex: 1 1 280px;
+}
+
+.trust__totals {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 16px;
+  margin: 0;
+}
+
+.trust__totals dt {
+  color: var(--color-ink-secondary);
+}
+
+.trust__totals dd {
+  margin: 0;
+}
+
+.trust__filter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.trust__scroll {
+  overflow-x: auto;
+  background: var(--color-card);
+  border: var(--hairline) solid var(--color-line);
+  border-radius: var(--radius);
+}
+
+.trust__table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.trust__table th,
+.trust__table td {
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: var(--hairline) solid var(--color-line);
+}
+
+.trust__table thead th {
+  background: var(--color-well);
+  font-weight: 600;
+}
+
+.trust__table tfoot th,
+.trust__table tfoot td {
+  font-weight: 600;
+  border-bottom: 0;
+}
+
+.trust__table .trust__num,
+.trust__num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.trust__nowrap {
+  white-space: nowrap;
+}
+
+.trust__wrap {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.trust__mono {
+  font-family: var(--font-mono);
+}
+
+.trust__row {
+  cursor: pointer;
+}
+
+.trust__row:hover,
+.trust__row--selected {
+  background: var(--color-well);
+}
+
+.trust__row--reversed td {
+  color: var(--color-ink-secondary);
+}
+
+.trust__pill {
+  margin-left: 8px;
+}
+
+.trust__ledger-slot {
+  margin-top: 16px;
+}
+
+.trust__ledger-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.trust__ledger-head h2 {
+  margin: 0;
+}
+
+.trust__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.trust__stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  margin-bottom: 12px;
+}
+
+.trust__stat {
+  display: flex;
+  flex-direction: column;
+}
+
+.trust__form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 340px;
+}
+
+.trust__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.trust__problems {
+  margin: 0;
+  padding-left: 18px;
+}
