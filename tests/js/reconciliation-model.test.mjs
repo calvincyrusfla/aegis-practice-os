@@ -9,6 +9,8 @@ import {
   canRedo,
   canSignOff,
   formatStamp,
+  fullMonthLabel,
+  statusLabel,
   groupOutstanding,
   matchSummary,
   monthLabel,
@@ -95,12 +97,34 @@ test('matchSummary counts lines', () => {
 });
 
 test('sign-off wording', () => {
-  assert.equal(formatStamp('2026-11-10T16:00:00Z'), '10 Nov 2026 at 16:00');
+  assert.equal(formatStamp('2026-11-10T21:00:00+00:00'), '10 Nov 2026 at 16:00');
+  assert.equal(formatStamp('2026-07-10T20:00:00Z'), '10 Jul 2026 at 16:00');
   assert.equal(
     signOffText({ signed_off_by_name: 'Victor Lund', signed_off_at: '2026-11-10T16:00:00' }),
     'Signed off by Victor Lund on 10 Nov 2026 at 16:00',
   );
   assert.equal(signOffText({ signed_off_by_name: null }), '');
+});
+
+test('status and month headings are readable', () => {
+  assert.equal(statusLabel('SIGNED_OFF'), 'Signed off');
+  assert.equal(statusLabel('DRAFT'), 'Draft');
+  assert.equal(fullMonthLabel('2026-10'), 'October 2026');
+  assert.equal(fullMonthLabel('junk'), 'junk');
+});
+
+test('current and later months without a reconciliation are in progress', () => {
+  const account = {
+    months: [
+      { month: '2026-10', period_end: '2026-10-31', state: 'missing', reconciliation_id: null },
+      { month: '2026-11', period_end: '2026-11-30', state: 'missing', reconciliation_id: null },
+    ],
+  };
+  const grid = buildMonthGrid(account, '2026-11-15');
+  assert.equal(grid[0].stateLabel, 'Month in progress');
+  assert.equal(grid[0].pillClass, 'recon__pill recon__pill--in-progress');
+  assert.equal(canReconcile(grid[0], PERM), false);
+  assert.equal(grid[1].stateLabel, 'Missing');
 });
 
 test('periodOf', () => {

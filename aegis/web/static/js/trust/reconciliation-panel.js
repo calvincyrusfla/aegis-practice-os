@@ -9,10 +9,12 @@ import {
   canReconcile,
   canRedo,
   canSignOff,
+  fullMonthLabel,
   groupOutstanding,
   matchSummary,
   periodOf,
   signOffText,
+  statusLabel,
 } from './reconciliation-model.js';
 
 function money(value) {
@@ -214,7 +216,7 @@ export function renderReconciliationPanel(container, ctx) {
     run(async () => {
       const { year, month } = periodOf(state.detail?.period_end ?? state.selected.period_end);
       const { confirmed, reason } = await confirmDialog({
-        title: 'Lock ' + state.selected.month + '?',
+        title: 'Lock ' + fullMonthLabel(state.selected.month) + '?',
         body: 'No entries can be posted to a locked month. Say why you are locking it.',
         confirmLabel: 'Lock month',
         requireReason: true,
@@ -230,9 +232,11 @@ export function renderReconciliationPanel(container, ctx) {
     return h(
       'div',
       { class: 'recon__balance' },
-      h('div', { class: 'recon__caption' }, label),
-      h('div', { class: 'recon__figure' }, money(value)),
-      extra ? h('div', { class: 'recon__sub muted' }, extra) : null,
+      ...[
+        h('div', { class: 'recon__caption' }, label),
+        h('div', { class: 'recon__figure' }, money(value)),
+        extra ? h('div', { class: 'recon__sub muted' }, extra) : null,
+      ].filter(Boolean),
     );
   }
 
@@ -273,7 +277,7 @@ export function renderReconciliationPanel(container, ctx) {
       return;
     }
     const d = state.detail;
-    const title = (state.selected.name ?? '') + ', ' + state.selected.month;
+    const title = (state.selected.name ?? '') + ', ' + fullMonthLabel(state.selected.month);
     const actions = h('div', { class: 'recon__actions' });
     if (canReconcile(state.cell, permissions) && !d) {
       actions.append(h('button', { type: 'button', class: 'button button--primary', onclick: reconcile }, 'Reconcile'));
@@ -291,10 +295,12 @@ export function renderReconciliationPanel(container, ctx) {
 
     if (!d) {
       detailPane.replaceChildren(
-        h('h2', null, title),
-        h('p', { class: 'muted' }, 'No reconciliation for this month yet.'),
-        lockedNote,
-        actions,
+        ...[
+          h('h2', null, title),
+          h('p', { class: 'muted' }, 'No reconciliation for this month yet.'),
+          lockedNote,
+          actions,
+        ].filter(Boolean),
       );
       return;
     }
@@ -311,9 +317,9 @@ export function renderReconciliationPanel(container, ctx) {
       }
     })();
 
-    detailPane.replaceChildren(
+    detailPane.replaceChildren(...[
       h('h2', null, title),
-      h('p', { class: 'muted' }, 'Status: ' + String(d.status ?? '').toLowerCase() + (signed ? '. ' + signed + '.' : '.')),
+      h('p', { class: 'muted' }, 'Status: ' + statusLabel(d.status) + (signed ? '. ' + signed + '.' : '.')),
       lockedNote,
       actions,
       h(
@@ -385,7 +391,7 @@ export function renderReconciliationPanel(container, ctx) {
               ),
             ),
           ),
-    );
+    ].filter(Boolean));
   }
 
   loadStatus();
