@@ -250,8 +250,14 @@ for 60% of them (first 60% by invoice number), the rest open.
   first) order, `INV-YY-NNNN` from 1001 per year. `invoice_number_counters` holds the last number
   of each year.
 - **Time and expenses:** billed time and expenses are BILLED. Time and expenses dated in M1 and
-  M0 stay RELEASED for the M1 run (added in a later batch together with off-cycle invoices,
-  payments and period locks).
+  M0 stay RELEASED for the M1 run, except those taken by off-cycle invoices (7.4).
+- **The M1 run (`aegis/demo/billing_current.py`):** one OPEN bill run, created by Hannah Kerr on
+  the 1st of M0 at 09:00. Its pre-bills are built with the same code as the app and given states
+  by position: in each group of ten, 0-3 attorney review, 4-6 ready, 7-9 pre-bill built; S4 is
+  always attorney review. It has no invoices.
+- **Period locks:** `accounting_periods` has one row per month from H's month through M0. The
+  months H through M2 are locked by Eleanor Vance on the 10th of the next month at 17:00; M1 and
+  M0 stay open. The locks are written last, after all other billing rows.
 
 ### 7.3 Time and deadlines
 
@@ -303,6 +309,13 @@ shown), never from a typed amount.
 | A−75 | 61–90 | $9,000–$13,000 | Open; client dispute opened on A−60, still open |
 | A−105 | 91–120 | $2,000–$4,000 | Open; two reminders sent, on A−75 and A−45 |
 | A−150 | over 120 | $1,000–$2,500 | Open; three reminders sent, on A−120, A−90, A−60 |
+
+Each off-cycle invoice bills one hourly matter (no fee cap, no split payers, not a LEDES client,
+not S4), chosen in a seeded order. It takes that matter's released, unbilled entries dated before
+the invoice date, oldest first, until the fee total is inside the target range. It has no bill run
+and no stored pre-bill, is issued at 15:00 and sent by email at 16:00 on its date, and is numbered
+in date order together with the run invoices. Payments, reminders, the dispute and the portal view
+are added with A/R (batch 6).
 
 Other payment situations:
 
