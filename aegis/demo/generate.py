@@ -2,12 +2,14 @@
 
 Creates the firm, its 14 users with roles, the bank accounts, 45 clients with contacts, 90
 matters with teams, parties and the ethical wall, then the time data (aegis.demo.time_data):
-guideline sets, client billing settings, rate rules, time entries, suggestions and a timer.
+guideline sets, client billing settings, rate rules, time entries, suggestions and a timer, the
+billing setup with expenses (aegis.demo.billing_setup_data) and the billing history
+(aegis.demo.billing_history): 17 completed monthly bill runs with sent invoices.
 
 Added in later batches:
 - prospects and the conflict-search data of section 6.4 (intake)
 - evergreen retainer balances and all trust history
-- expenses, invoices, payments and bill runs
+- the M1 bill run, off-cycle invoices and payments
 - deadlines and the trial-date cascade
 - showcase situations S1 to S10 (section 8)
 - the single-row demo state (section 11)
@@ -21,6 +23,7 @@ from typing import Any
 
 from sqlalchemy import Engine, text
 
+from aegis.demo.billing_history import build_billing_history, write_billing_history
 from aegis.demo.billing_setup_data import build_billing_setup, write_billing_setup
 from aegis.demo.clients import build_clients
 from aegis.demo.dates import DemoCalendar, default_anchor
@@ -54,6 +57,7 @@ def generate(engine: Engine, seed: int = DEFAULT_SEED, anchor: date | None = Non
     clients = build_clients(seed, calendar, people)
     time_data = build_time(seed, calendar, people, clients)
     billing_setup = build_billing_setup(seed, calendar, people, clients)
+    billing_history = build_billing_history(seed, calendar, people, clients, time_data, billing_setup)
     counts: dict[str, int] = {}
 
     with engine.begin() as connection:
@@ -78,4 +82,5 @@ def generate(engine: Engine, seed: int = DEFAULT_SEED, anchor: date | None = Non
         _insert(connection, counts, "ethical_walls", clients.ethical_walls)
         write_time(connection, counts, time_data)
         write_billing_setup(connection, counts, billing_setup)
+        write_billing_history(connection, counts, billing_history)
     return GenerationSummary(seed=seed, anchor=anchor, counts=counts)
