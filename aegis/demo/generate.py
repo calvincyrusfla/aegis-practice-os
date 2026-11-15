@@ -5,12 +5,13 @@ matters with teams, parties and the ethical wall, then the time data (aegis.demo
 guideline sets, client billing settings, rate rules, time entries, suggestions and a timer, the
 billing setup with expenses (aegis.demo.billing_setup_data) and the billing history
 (aegis.demo.billing_history): 17 completed monthly bill runs with sent invoices, then the open
-M1 bill run and the accounting periods, H..M2 locked (aegis.demo.billing_current).
+M1 bill run (aegis.demo.billing_current), the A/R history of sections 7.2 and 7.4: payments, the
+off-cycle invoice states, the late and returned payments and the courtesy credit
+(aegis.demo.ar_history), and last the accounting periods, H..M2 locked.
 
 Added in later batches:
 - prospects and the conflict-search data of section 6.4 (intake)
-- evergreen retainer balances and all trust history
-- the M1 bill run, off-cycle invoices and payments
+- evergreen retainer balances and all trust history, with trust payments of invoices
 - deadlines and the trial-date cascade
 - showcase situations S1 to S10 (section 8)
 - the single-row demo state (section 11)
@@ -24,6 +25,7 @@ from typing import Any
 
 from sqlalchemy import Engine, text
 
+from aegis.demo.ar_history import build_ar_history, write_ar_history
 from aegis.demo.billing_current import (
     build_current_run,
     build_period_locks,
@@ -68,6 +70,7 @@ def generate(engine: Engine, seed: int = DEFAULT_SEED, anchor: date | None = Non
     current_run = build_current_run(
         seed, calendar, people, clients, time_data, billing_setup, billing_history
     )
+    ar_history = build_ar_history(seed, calendar, people, clients, billing_history)
     period_locks = build_period_locks(calendar, people, people.firm_id)
     counts: dict[str, int] = {}
 
@@ -95,6 +98,7 @@ def generate(engine: Engine, seed: int = DEFAULT_SEED, anchor: date | None = Non
         write_billing_setup(connection, counts, billing_setup)
         write_billing_history(connection, counts, billing_history)
         write_current_run(connection, counts, current_run)
+        write_ar_history(connection, counts, ar_history)
         # Last: the database refuses writes dated in a locked period.
         write_period_locks(connection, counts, period_locks)
     return GenerationSummary(seed=seed, anchor=anchor, counts=counts)
