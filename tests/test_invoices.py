@@ -180,17 +180,30 @@ def _ids(response: Any) -> set[str]:
 
 def test_list_filters_and_paging(world: dict[str, Any], sign_in: Callable[[str], TestClient]) -> None:
     kerr = sign_in("Hannah Kerr")
+    with world["engine"].connect() as conn:
+        db_total = conn.execute(text("SELECT count(*) FROM invoices")).scalar_one()
+    # The demo billing history holds hundreds of invoices, so the first page is only part of them.
     everything = kerr.get(BASE)
-    assert {world["sent"], world["issued"], world["hidden"]} <= _ids(everything)
     body = everything.json()
-    assert body["total_count"] == len(body["invoices"]) and body["page"] == 1 and body["page_size"] == 50
+    assert body["total_count"] == db_total and body["page"] == 1 and body["page_size"] == 50
+    assert len(body["invoices"]) == min(50, db_total)
+    # The test's own invoices are dated December 2026, after the history, so they sort first.
+    assert {world["sent"], world["issued"], world["hidden"]} <= _ids(everything)
     summary = next(i for i in body["invoices"] if i["invoice_id"] == world["issued"])
     assert summary["total"] == "550.00" and summary["fees_total"] == "500.00"
     assert summary["expenses_total"] == "50.00" and summary["status"] == "ISSUED"
     assert summary["credit_of_invoice_number"] is None and summary["sent_at"] is None
 
-    assert _ids(kerr.get(BASE, params={"status": "SENT"})) == {world["sent"]}
-    assert _ids(kerr.get(BASE, params={"matter_id": str(world["other"].matter_id)})) == {world["hidden"]}
+    # Narrow to the test's own December dates; the history has SENT invoices and other matters' too.
+    december = {"from": "2026-12-01", "to": "2026-12-03"}
+    assert _ids(kerr.get(BASE, params={"status": "SENT", **december})) == {world["sent"]}
+    other_matter = {"matter_id": str(world["other"].matter_id)}
+    assert _ids(kerr.get(BASE, params={**other_matter, **december})) == {world["hidden"]}
+    with world["engine"].connect() as conn:
+        history_count = conn.execute(
+            text("SELECT count(*) FROM invoices WHERE matter_id = :m"), {"m": world["other"].matter_id}
+        ).scalar_one()
+    assert kerr.get(BASE, params=other_matter).json()["total_count"] == history_count
     assert world["hidden"] in _ids(kerr.get(BASE, params={"client_id": str(world["other"].client_id)}))
     window = kerr.get(BASE, params={"from": "2026-12-02", "to": "2026-12-02"})
     assert _ids(window) == {world["issued"]}
@@ -204,6 +217,12 @@ def test_list_filters_and_paging(world: dict[str, Any], sign_in: Callable[[str],
     assert first["total_count"] == second["total_count"] >= 3
     assert len(first["invoices"]) == len(second["invoices"]) == 1
     assert first["invoices"][0]["invoice_id"] != second["invoices"][0]["invoice_id"]
+    # Paging reaches the remaining invoices: the last page holds what is left after the full pages.
+    total = first["total_count"]
+    last_page = (total + 49) // 50
+    tail = kerr.get(BASE, params={"page": last_page}).json()
+    assert len(tail["invoices"]) == total - 50 * (last_page - 1)
+    assert kerr.get(BASE, params={"page": last_page + 1}).json()["invoices"] == []
     assert kerr.get(BASE, params={"page": 0}).json()["code"] == "INVALID_PAGE"
     assert kerr.get(BASE, params={"status": "NOPE"}).json()["code"] == "INVALID_STATUS"
 

@@ -31,6 +31,10 @@ DRAFT_DAY = "2026-10-29"
 RUNS = "/api/billing/runs"
 PREBILLS = "/api/billing/prebills"
 HARBORLINE = "Harborline Mutual Insurance"
+# The demo billing history ends with the run for M2 (September 2026); the October cut-off is after it.
+LAST_DAY_OF_M2 = date(2026, 9, 30)
+_BILLED_COUNT_SQL = "SELECT (SELECT count(*) FROM time_entries WHERE status = 'BILLED') "
+_BILLED_COUNT_SQL += "+ (SELECT count(*) FROM expenses WHERE status = 'BILLED') AS n"
 
 
 @contextmanager
@@ -213,6 +217,7 @@ def test_full_run_builds_prebills_only_for_matters_with_content(
     sign_in: Callable[[str], TestClient], world: dict[str, Any]
 ) -> None:
     eleanor = sign_in("Eleanor Vance")
+    billed_before = _owner(world["engine"], _BILLED_COUNT_SQL)[0].n
     run = _open(eleanor)
     assert run["name"] == "October 2026 run"
     assert run["period_start"] == "2026-10-01"
@@ -283,8 +288,14 @@ def test_full_run_builds_prebills_only_for_matters_with_content(
     assert closed["status"] == "CLOSED"
     assert closed["counts"]["HELD"] == len(prebills)
     assert _error(eleanor.post(f"{RUNS}/{run['run_id']}/close")) == "WRONG_STATE"
-    # Held items stay unbilled.
-    assert not _owner(world["engine"], "SELECT 1 FROM time_entries WHERE status = 'BILLED'")
+    # Held items stay unbilled: the run billed nothing. The demo history billed everything up to the
+    # last day of M2 (September 30), so only BILLED rows dated after it would be the run's doing.
+    assert not _owner(
+        world["engine"],
+        "SELECT 1 FROM time_entries WHERE status = 'BILLED' AND entry_date > :m2_end",
+        m2_end=LAST_DAY_OF_M2,
+    )
+    assert _owner(world["engine"], _BILLED_COUNT_SQL)[0].n == billed_before
 
 
 @pytest.mark.db
