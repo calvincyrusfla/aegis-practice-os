@@ -1,4 +1,4 @@
-.receivables__split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+.receivables__split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr); gap: var(--space-4); align-items: start; }
 .receivables__list, .receivables__detail { min-width: 0; background: var(--color-card); border: var(--hairline) solid var(--color-line); border-radius: var(--radius); padding: var(--space-3); overflow-x: auto; }
 .receivables__head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: var(--space-3); margin-bottom: var(--space-2); }
 .receivables__head h2, .receivables__detail h2 { margin: 0; }
@@ -11,6 +11,8 @@
 .receivables__table .receivables__money { text-align: right; }
 .receivables__money, .receivables__num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .receivables__table td.receivables__matter, .receivables__table th.receivables__client { white-space: normal; overflow-wrap: anywhere; }
+.receivables__table td.receivables__money, .receivables__table th.receivables__money { padding-left: var(--space-1); padding-right: var(--space-1); white-space: nowrap; }
+.receivables__table th.receivables__client { min-width: 12ch; }
 .receivables__strong { font-weight: 600; }
 .receivables__row:hover, .receivables__row--selected { background: var(--color-well); }
 .receivables__row--selected .receivables__link { font-weight: 600; }

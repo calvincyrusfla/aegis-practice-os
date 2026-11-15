@@ -38,4 +38,12 @@
 .invoice-account__field { display: grid; gap: var(--space-1); margin-top: var(--space-2); }
 .invoice-account__bucket { color: var(--color-ink-secondary); font-size: var(--font-size-small); }
 .invoice-account__disputed { margin-left: var(--space-2); }
+.invoices__split { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+.invoices__lines { table-layout: auto; }
+.invoices__lines td:nth-child(2) { overflow-wrap: anywhere; }
+.invoices__lines td.invoices__money, .invoices__lines td.invoices__num { white-space: nowrap; }
+.invoices__totals { max-width: 360px; }
+.invoices__totals dt { white-space: nowrap; }
+.invoice-account__table td { overflow-wrap: anywhere; }
+.invoice-account__table td.invoice-account__text { white-space: normal; min-width: 10em; }
 @media (max-width: 900px) { .invoices__split { grid-template-columns: 1fr; } }

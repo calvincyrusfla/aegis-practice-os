@@ -10,6 +10,7 @@ import {
   openDispute,
   visibleApplications,
   trustStatusMessage,
+  reasonLabel,
 } from '../../aegis/web/static/js/billing/invoice-account.js';
 
 test('reminder level edges at 15, 45 and 75 days', () => {
@@ -48,6 +49,16 @@ test('reason code lists', () => {
   assert.deepEqual(CREDIT_REASONS.map(([c]) => c), ['COURTESY', 'BILLING_ERROR', 'OTHER']);
   assert.deepEqual(WRITE_OFF_REASONS.map(([c]) => c), ['SMALL_BALANCE', 'UNCOLLECTIBLE', 'SETTLEMENT', 'OTHER']);
   assert.equal(CREDIT_REASONS[1][1], 'Billing error');
+});
+
+test('reason label lookup', () => {
+  assert.equal(reasonLabel('COURTESY'), 'Courtesy');
+  assert.equal(reasonLabel('BILLING_ERROR'), 'Billing error');
+  assert.equal(reasonLabel('SMALL_BALANCE'), 'Small balance');
+  assert.equal(reasonLabel('UNCOLLECTIBLE'), 'Uncollectible');
+  assert.equal(reasonLabel('SETTLEMENT'), 'Settlement');
+  assert.equal(reasonLabel('OTHER'), 'Other');
+  assert.equal(reasonLabel('MYSTERY'), 'MYSTERY');
 });
 
 test('dispute, applications and trust status helpers', () => {

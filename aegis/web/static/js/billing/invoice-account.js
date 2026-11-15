@@ -17,6 +17,12 @@ export const WRITE_OFF_REASONS = [
   ['OTHER', 'Other'],
 ];
 
+/** Readable label for an adjustment reason code; an unknown code is returned as is. */
+export function reasonLabel(code) {
+  const found = [...CREDIT_REASONS, ...WRITE_OFF_REASONS].find(([c]) => c === code);
+  return found ? found[1] : String(code ?? '');
+}
+
 /** Days overdue at which each reminder level becomes due (mirrors aegis/ar/allocation.py). */
 export const REMINDER_DAYS = { 1: 15, 2: 45, 3: 75 };
 
@@ -310,7 +316,8 @@ export async function renderInvoiceAccount(container, ctx, invoiceId, { onChange
         null,
         num(formatDate(a.adjusted_on)),
         h('td', null, a.kind === 'WRITE_OFF' ? 'Write-off' : 'Credit'),
-        h('td', null, a.reason_code + (a.note ? ': ' + a.note : '')),
+        h('td', null, reasonLabel(a.reason_code)),
+        h('td', { class: 'invoice-account__text' }, a.note ?? ''),
         money(a.amount),
       ),
     );
@@ -323,7 +330,7 @@ export async function renderInvoiceAccount(container, ctx, invoiceId, { onChange
         null,
         num(formatDate(d.opened_on)),
         h('td', null, d.status === 'OPEN' ? 'Open' : 'Resolved'),
-        h('td', null, d.reason + (d.resolution ? ' → ' + d.resolution : '')),
+        h('td', { class: 'invoice-account__text' }, d.reason + (d.resolution ? ' → ' + d.resolution : '')),
         num(d.resolved_on ? formatDate(d.resolved_on) : ''),
       ),
     );
@@ -350,7 +357,7 @@ export async function renderInvoiceAccount(container, ctx, invoiceId, { onChange
         ),
         actions.length > 0 ? h('div', { class: 'invoices__actions' }, ...actions) : null,
         table('Payments applied', ['Date', 'Method', 'Reference', 'Amount', ''], applications),
-        table('Credits and write-offs', ['Date', 'Type', 'Reason', 'Amount'], adjustments),
+        table('Credits and write-offs', ['Date', 'Type', 'Reason', 'Note', 'Amount'], adjustments),
         table('Reminders', ['Sent', 'Level', 'Channel'], reminders),
         table('Disputes', ['Opened', 'Status', 'Reason', 'Resolved'], disputes),
       ].filter(Boolean),
