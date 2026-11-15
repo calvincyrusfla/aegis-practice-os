@@ -115,7 +115,8 @@ def _check_history(engine: Engine, anchor: date) -> None:
     assert (
         _rows(
             engine,
-            "SELECT 1 FROM invoices i LEFT JOIN invoice_lines l USING (invoice_id) WHERE l.invoice_id IS NULL",
+            "SELECT 1 FROM invoices i LEFT JOIN invoice_lines l USING (invoice_id)"
+            " WHERE l.invoice_id IS NULL",
         )
         == []
     )
@@ -143,9 +144,13 @@ def _check_history(engine: Engine, anchor: date) -> None:
     ):
         wrong = _rows(
             engine,
-            f"SELECT t.{column} FROM {table} t LEFT JOIN invoice_lines l ON l.{line_column} = t.{column}"
-            f" GROUP BY t.{column}, t.status HAVING"
-            f" (t.status = 'BILLED' AND count(l.invoice_line_id) <> 1)"
+            f"SELECT t.{column} FROM {table} t"
+            f" LEFT JOIN invoice_lines l ON l.{line_column} = t.{column}"
+            f" LEFT JOIN (SELECT matter_id, count(*) AS n FROM matter_split_payers GROUP BY matter_id) s"
+            f" ON s.matter_id = t.matter_id"
+            f" GROUP BY t.{column}, t.status, s.n HAVING"
+            f" (t.status = 'BILLED' AND (count(l.invoice_line_id) <> coalesce(s.n, 1)"
+            f" OR count(DISTINCT l.invoice_id) <> coalesce(s.n, 1)))"
             f" OR (t.status <> 'BILLED' AND count(l.invoice_line_id) > 0)",
         )
         assert wrong == [], table

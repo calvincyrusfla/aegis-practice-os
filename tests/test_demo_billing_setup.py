@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 from sqlalchemy import Engine, text
 
+from aegis.demo.dates import DemoCalendar
 from aegis.demo.generate import generate
 from tests.test_demo_generate import ANCHOR, fresh_engine
 
@@ -137,12 +138,17 @@ def test_fee_cap(generated: Engine) -> None:
 def test_expenses(generated: Engine) -> None:
     count = _rows(generated, "SELECT count(*) FROM expenses")[0][0]
     assert count > 0
-    assert _rows(generated, "SELECT DISTINCT status FROM expenses") == [("RELEASED",)]
+    statuses = {s for (s,) in _rows(generated, "SELECT DISTINCT status FROM expenses")}
+    assert statuses == {"RELEASED", "BILLED"}
     late = _rows(generated, f"SELECT 1 FROM expenses WHERE expense_date >= DATE '{ANCHOR}' - 1")
     assert late == []
+    m2_end = DemoCalendar(ANCHOR).M1  # first day after M2
+    late_billed = _rows(
+        generated, f"SELECT 1 FROM expenses WHERE status = 'BILLED' AND expense_date >= DATE '{m2_end}'"
+    )
+    assert late_billed == []
     for amount, quantity, unit_cost in _rows(generated, "SELECT amount, quantity, unit_cost FROM expenses"):
         assert amount == (quantity * unit_cost).quantize(Decimal("0.01"), rounding="ROUND_HALF_UP")
-    assert _rows(generated, "SELECT count(*) FROM invoices")[0][0] == 0
 
 
 def test_determinism_and_reset_time(pg_admin_url: str) -> None:
@@ -159,5 +165,15 @@ def test_determinism_and_reset_time(pg_admin_url: str) -> None:
             "matter_split_payers",
             "expenses",
         ):
-            sql = f"SELECT * FROM {table} ORDER BY 1, 2"
+            names = [
+                name
+                for (name,) in _rows(
+                    first,
+                    "SELECT column_name FROM information_schema.columns"
+                    f" WHERE table_schema = 'public' AND table_name = '{table}'"
+                    " ORDER BY ordinal_position",
+                )
+            ]
+            columns = [f'"{name}"' for name in names if name != "updated_at"]
+            sql = f'SELECT {", ".join(columns)} FROM "{table}" ORDER BY 1, 2'
             assert _rows(first, sql) == _rows(second, sql)
