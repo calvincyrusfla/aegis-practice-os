@@ -164,7 +164,9 @@ def open_items(
             select(Matter.matter_id, Matter.matter_number).where(
                 Matter.matter_id.in_({i.matter_id for i in items})
             )
-        ).tuples()
+        )
+        .tuples()
+        .all()
     )
     disputed = set(
         session.execute(
