@@ -75,7 +75,7 @@ def _check_statements(engine: Engine, calendar: DemoCalendar) -> None:
 def _check_reconciliations(engine: Engine, calendar: DemoCalendar) -> None:
     recs = _rows(
         engine,
-        "SELECT r.*, v.initials AS signer, s.closing_balance "
+        "SELECT r.*, v.full_name AS signer, s.closing_balance "
         "FROM trust_reconciliations r JOIN bank_statements s USING (statement_id) "
         "JOIN users v ON v.user_id = r.signed_off_by ORDER BY r.bank_account_id, r.period_end",
     )
@@ -86,7 +86,7 @@ def _check_reconciliations(engine: Engine, calendar: DemoCalendar) -> None:
     for r in recs:
         assert r.status == "SIGNED_OFF"
         assert r.difference == Decimal("0.00")
-        assert r.signer == "VL"
+        assert r.signer == "Victor Lund"
         assert r.bank_balance == r.closing_balance
         first = r.period_end.replace(day=1)
         sign_day = add_months(first, 1).replace(day=10)
@@ -111,7 +111,7 @@ def _check_reconciliations(engine: Engine, calendar: DemoCalendar) -> None:
         assert r.adjusted_bank_balance == r.bank_balance + r.outstanding_deposits - r.outstanding_checks
 
 
-def _check_matching(engine: Engine) -> None:
+def _check_matching(engine: Engine, calendar: DemoCalendar) -> None:
     # Every ledger entry the bank posted is matched exactly once, to a line of the right amount.
     bad = _rows(
         engine,
@@ -127,6 +127,17 @@ def _check_matching(engine: Engine) -> None:
         "SELECT 1 FROM trust_reconciliations WHERE outstanding_deposits <> 0 OR outstanding_checks <> 0",
     )
     assert outstanding
+    # The latest month shows a deposit and a check in transit on the IOLTA account.
+    latest = _rows(
+        engine,
+        "SELECT r.outstanding_deposits, r.outstanding_checks, r.difference, r.status "
+        "FROM trust_reconciliations r JOIN bank_accounts k USING (bank_account_id) "
+        "WHERE k.trust_type = 'IOLTA' AND r.period_end = :e",
+        {"e": month_end(calendar.M1)},
+    )
+    assert len(latest) == 1
+    assert latest[0].outstanding_deposits > 0 and latest[0].outstanding_checks > 0
+    assert latest[0].difference == Decimal("0.00") and latest[0].status == "SIGNED_OFF"
 
 
 @pytest.mark.parametrize("which", ["generated", "generated_late"])
@@ -135,7 +146,7 @@ def test_trust_recon(which: str, request: pytest.FixtureRequest) -> None:
     calendar = DemoCalendar(ANCHOR if which == "generated" else LATE_ANCHOR)
     _check_statements(engine, calendar)
     _check_reconciliations(engine, calendar)
-    _check_matching(engine)
+    _check_matching(engine, calendar)
 
 
 def _table(engine: Engine, table: str) -> list[tuple[str, ...]]:

@@ -375,7 +375,7 @@ def _run_evergreen(
     matter_id = matter["matter_id"]
     horizon = calendar.offset(-2)
     client_name = book.client_name(matter)
-    first_day = max(matter["opened_date"], calendar.H)
+    first_day: date = max(matter["opened_date"], calendar.H)
     heap: list[tuple[date, int, int, str, Any]] = []
     seq = itertools.count()
 
@@ -462,6 +462,73 @@ def _estate_payouts(
         else:
             payee, memo = rng.choice(BENEFICIARIES), "Distribution to a beneficiary"
         book.payout(matter, bank_id, "DISBURSEMENT", amount, day, payee, memo, rng)
+
+
+def _last_work_day(month_last: date, skip: int = 0) -> date:
+    """The last work day of a month, or the one ``skip`` work days before it."""
+    current = month_last
+    while True:
+        if is_work_day(current):
+            if skip == 0:
+                return current
+            skip -= 1
+        current -= timedelta(days=1)
+
+
+def _in_transit(
+    book: _Book,
+    calendar: DemoCalendar,
+    rng: random.Random,
+    candidates: list[Row],
+    bank_id: uuid.UUID,
+) -> None:
+    """A check out and a check deposit still in transit at the end of M1 on an IOLTA estate matter."""
+    month_last = calendar.M0 - timedelta(days=1)
+    check_day = _last_work_day(month_last, 1)
+    deposit_day = _last_work_day(month_last)
+    for matter in candidates:
+        matter_id = matter["matter_id"]
+        rows = [e for e in book.entries if e["matter_id"] == matter_id]
+        if not rows or min(e["transaction_date"] for e in rows) >= check_day:
+            continue
+        payee = rng.choice(CREDITORS)
+        book.payout(
+            matter,
+            bank_id,
+            "DISBURSEMENT",
+            _dollars(rng, 2000, 6000),
+            check_day,
+            payee,
+            "Payment of an estate creditor claim",
+            rng,
+        )
+        entry = book.deposit(
+            matter,
+            bank_id,
+            _dollars(rng, 3000, 8000),
+            deposit_day,
+            "CHECK",
+            rng,
+            TITLE_COMPANY,
+            f"Sale proceeds held by the title company, {matter['matter_number']}",
+        )
+        clear_day = _add_work_days(deposit_day, 3)
+        if clear_day <= calendar.anchor:
+            book.clear(entry, clear_day)
+        # Later entries of the matter may predate these two: restore date order and running balances.
+        positions = [i for i, e in enumerate(book.entries) if e["matter_id"] == matter_id]
+        ordered = sorted((book.entries[i] for i in positions), key=lambda e: e["created_at"])
+        running = _ZERO
+        for position, row in zip(positions, ordered, strict=True):
+            running += row["amount"]
+            if running < 0:
+                raise ValueError(f"Trust history would overdraw matter {matter['matter_number']}")
+            row["running_balance"] = running
+            book.entries[position] = row
+        book.updated[matter_id] = ordered[-1]["created_at"]
+        book.last_day[matter_id] = max(e["transaction_date"] for e in ordered)
+        return
+    raise ValueError("No IOLTA estate matter can carry the in-transit items")
 
 
 def build_trust_history(
@@ -577,9 +644,12 @@ def build_trust_history(
         for m in matters
         if m["practice_area"] == ESTATE and m["billing_arrangement"] == "HOURLY" and m["status"] == "OPEN"
     ]
+    iolta_estates: list[Row] = []
     for position, matter in enumerate(rng.sample(estates, 3)):
         separate = position == 0
         bank_id = separate_id if separate else iolta_id
+        if not separate:
+            iolta_estates.append(matter)
         _estate_payouts(book, calendar, rng, matter, bank_id, separate)
         if separate:
             requested_at = local_instant(calendar.A, 10, 30)
@@ -654,6 +724,8 @@ def build_trust_history(
             "Unused retainer returned at the close of the matter",
             rng,
         )
+
+    _in_transit(book, calendar, module_rng(seed, "trust_history.transit"), iolta_estates, iolta_id)
 
     balances = [
         {
