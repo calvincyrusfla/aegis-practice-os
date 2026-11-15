@@ -71,7 +71,7 @@ def test_entries_match_plan(generated: Engine) -> None:
         for user_id, day in _rows(generated, "SELECT e.timekeeper_id, e.entry_date" + others)
     )
     assert actual == expected
-    released = _rows(generated, "SELECT count(*)" + others + " AND e.status = 'RELEASED'")[0][0]
+    released = _rows(generated, "SELECT count(*)" + others + " AND e.status IN ('RELEASED', 'BILLED')")[0][0]
     assert released == sum(1 for p in plans if p.released)
     drafts = _rows(generated, "SELECT count(*)" + others + " AND e.status = 'DRAFT'")[0][0]
     assert drafts == sum(1 for p in plans if not p.released)
@@ -81,7 +81,8 @@ def test_fee_cap_released_fees(generated: Engine) -> None:
     total = _rows(
         generated,
         "SELECT sum(e.amount) FROM time_entries e JOIN matters m USING (matter_id)"
-        " WHERE m.fee_cap_amount IS NOT NULL AND e.status = 'RELEASED' AND e.is_billable",
+        " WHERE m.fee_cap_amount IS NOT NULL AND e.status IN ('RELEASED', 'BILLED')"
+        " AND e.is_billable",
     )[0][0]
     assert total == Decimal("23500.00")
 
@@ -90,7 +91,7 @@ def test_amount_consistency(generated: Engine) -> None:
     rows = _rows(
         generated,
         "SELECT billable_minutes, rate, amount, rate_source, rounding, is_billable FROM time_entries"
-        " WHERE status = 'RELEASED'",
+        " WHERE status IN ('RELEASED', 'BILLED')",
     )
     assert rows
     non_billable_minutes: list[int] = []
