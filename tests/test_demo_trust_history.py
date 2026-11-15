@@ -192,6 +192,15 @@ def _check_trust_payments(engine: Engine) -> None:
         " WHERE p.method = 'TRUST'",
     )
     assert trust_payments
+    assert (
+        _rows(
+            engine,
+            "SELECT 1 FROM trust_ledger_entries"
+            " WHERE payor_payee IS NULL OR btrim(payor_payee) = '' OR payor_payee = 'None'"
+            " OR payor_payee LIKE 'None %'",
+        )
+        == []
+    )
     for row in trust_payments:
         assert row[2] == -row[3]
         assert row[4] == "INVOICE_APPLICATION"
