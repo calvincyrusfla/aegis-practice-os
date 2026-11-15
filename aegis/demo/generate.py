@@ -9,7 +9,8 @@ M1 bill run (aegis.demo.billing_current), the A/R history of sections 7.2 and 7.
 off-cycle invoice states, the late and returned payments and the courtesy credit
 (aegis.demo.ar_history), the trust history of section 7.5 (aegis.demo.trust_history: deposits,
 evergreen invoices paid from trust, disbursements, refunds, showcases S2, S3, S5 and the S10
-deposit), and last the accounting periods, H..M2 locked.
+deposit), the simulated bank statements and signed-off monthly three-way reconciliations of every
+trust account (aegis.demo.trust_recon_history), and last the accounting periods, H..M2 locked.
 
 Added in later batches:
 - prospects and the conflict-search data of section 6.4 (intake)
@@ -40,6 +41,7 @@ from aegis.demo.dates import DemoCalendar, default_anchor
 from aegis.demo.people import build_people
 from aegis.demo.time_data import build_time, write_time
 from aegis.demo.trust_history import build_trust_history, write_trust_history
+from aegis.demo.trust_recon_history import build_trust_recon_history, write_trust_recon_history
 from aegis.models import metadata
 
 DEFAULT_SEED = 2026
@@ -75,6 +77,7 @@ def generate(engine: Engine, seed: int = DEFAULT_SEED, anchor: date | None = Non
     trust_history = build_trust_history(
         seed, calendar, people, clients, billing_setup, billing_history
     )
+    trust_recon = build_trust_recon_history(seed, calendar, people, trust_history)
     ar_history = build_ar_history(
         seed, calendar, people, clients, billing_history, trust_history.trust_paid
     )
@@ -108,6 +111,7 @@ def generate(engine: Engine, seed: int = DEFAULT_SEED, anchor: date | None = Non
         write_ar_history(connection, counts, ar_history)
         # After the A/R history: its checks pay the part of an invoice that trust did not.
         write_trust_history(connection, counts, trust_history)
+        write_trust_recon_history(connection, counts, trust_recon)
         # Last: the database refuses writes dated in a locked period.
         write_period_locks(connection, counts, period_locks)
     return GenerationSummary(seed=seed, anchor=anchor, counts=counts)
