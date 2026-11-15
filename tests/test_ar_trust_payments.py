@@ -67,12 +67,11 @@ def _world(
 
 
 def _fund(engine: Engine, w: TrustWorld, amount: str = "20000.00") -> None:
+    # Wire deposits clear on posting, so there is no clear_deposit step.
     with firm_session(engine, w.firm, w.requester) as session:
-        entry = TrustService(session).deposit(
+        TrustService(session).deposit(
             w.matter, w.bank, amount, ON, "WIRE", "REF-1", "Synthetic Payor Inc.", "Synthetic retainer"
         )
-    with firm_session(engine, w.firm, w.approver) as session:
-        TrustService(session).clear_deposit(entry)
 
 
 def _balance(engine: Engine, w: TrustWorld, invoice: uuid.UUID) -> Decimal:
