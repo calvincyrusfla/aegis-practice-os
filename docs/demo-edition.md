@@ -237,6 +237,22 @@ Payment of completed runs: invoices from runs before M2 are paid in full between
 days after sending, except the invoices listed in 7.4. Invoices from the M2 run are paid
 for 60% of them (first 60% by invoice number), the rest open.
 
+#### 7.2.1 How the generator stores billing history (`aegis/demo/billing_history.py`)
+
+- **Bill runs:** one CLOSED bill run per month from H's month through M2. Each is created on the
+  1st of the next month at 09:00 local by Hannah Kerr and closed on the 8th at 10:00.
+- **Pre-bills and invoices:** pre-bills are built with the same code as the app
+  (`prebill_inputs_from_rows`, `build_prebill`) and stored FINALIZED. Invoices come from
+  `invoice_rows`, one per payer for split matters, dated the last day of the month, issued two
+  days after the run is created and SENT on the 8th (`EBILLING` for LEDES clients, `EMAIL`
+  otherwise).
+- **Invoice numbers:** assigned in one final pass in (invoice date, matter number, primary payer
+  first) order, `INV-YY-NNNN` from 1001 per year. `invoice_number_counters` holds the last number
+  of each year.
+- **Time and expenses:** billed time and expenses are BILLED. Time and expenses dated in M1 and
+  M0 stay RELEASED for the M1 run (added in a later batch together with off-cycle invoices,
+  payments and period locks).
+
 ### 7.3 Time and deadlines
 
 | Item | Date | Detail |
@@ -313,7 +329,7 @@ The sales script relies on these. Each one must exist after every reset, for any
 
 | # | Situation | Exact content |
 |---|-----------|---------------|
-| S1 | Matter at 94% of its fee cap | Linden Row Properties matter, fee cap $25,000.00. Billed plus released unbilled fees total exactly $23,500.00 at A. |
+| S1 | Matter at 94% of its fee cap | Linden Row Properties matter, fee cap $25,000.00. Billed plus released unbilled fees total exactly $23,500.00 at A. The generator thins the matter's generated time evenly to about $22,000.00 and adds 1 to 6 released entries in M1 and M0 that make up the exact remainder, so the meter shows billed plus unbilled fees. |
 | S2 | Three retainers below minimum | Three evergreen-retainer matters (one civil litigation, one employment, one commercial), minimum $5,000.00, cleared balances $3,200.00, $1,850.00 and $640.00. |
 | S3 | Uncleared deposit | Check for $7,500.00 received A−1 on the civil litigation matter whose retainer is $1,850.00; not cleared; expected cleared date A+4. |
 | S4 | Pre-bill with guideline flags | Harborline matter in the M1 bill run, state *attorney review*, with 4 flagged entries: one block-billed narrative, one missing UTBMS task code, one entry over 480 minutes, one internal conference. |
