@@ -295,6 +295,39 @@ for 60% of them (first 60% by invoice number), the rest open.
   (one hour before generation when generating earlier that day) with the narrative
   "Prepare for client strategy call".
 
+#### 7.3.2 How the generator stores deadlines (`aegis/demo/deadline_history.py`)
+
+- **Counts:** 3 fixed deadlines, 25 other open ones (A+7 to A+120), 120 past ones (H to A−1) and
+  the 7 trial deadlines of S7, which come on top of those. All use matters that are open
+  litigation matters (civil, employment, insurance) opened at least 45 days before A.
+- **Fixed three:** "Response to motion to compel due" (due A, Daniel Okafor, civil), "Expert witness
+  disclosure due" (A+3, Priya Raman, employment, manual, unverified) and "Answer to amended
+  complaint due" (A+6, Samuel Brandt, insurance, on a matter that does not wall him off). The
+  first and the third are `RULE` deadlines when a trigger event (`MOTION_SERVED`, subject
+  "motion to compel", or `AMENDED_COMPLAINT_SERVED`, both in Bayview County Circuit Court) can
+  produce exactly that date with the Sample rules (demo); the generator searches for the event
+  date. When none can (a weekend or holiday anchor) the deadline is `MANUAL` with the same title.
+- **Others:** about a third are `RULE` (complaint, discovery or motion served) with their own
+  trigger event and a date computed by the calculator; the rest are `MANUAL` with litigation
+  titles. Past ones are all `COMPLETE`, completed on or before the due date by 17:00 firm time, and
+  all `VERIFIED`. Of the 25 open ones, 5 stay `UNVERIFIED` and 1 is `DISPUTED` with a note.
+- **People:** the deadline is calculated by an associate or paralegal on the matter team. A
+  different user with `verify_deadlines` verifies it: usually the responsible attorney, sometimes
+  a team associate. The verification is `CONFIRMED` with `checked_due_date` equal to the due date.
+- **Write order:** deadlines are inserted `OPEN` and `UNVERIFIED`, then the verification rows (a
+  database trigger sets the status), then the finished deadlines are updated to `COMPLETE`.
+- **Showcase S7:** one other open civil litigation matter gets a `TRIAL_DATE` event on the first
+  Monday on or after A+45 and the seven trial deadlines from `compute_deadlines`. Those due before
+  A are `COMPLETE`; the rest are `VERIFIED`, except "Pretrial conference", which is overridden by
+  hand to one court day later (override reason "Scheduling order set the conference one day
+  later", one `OVERRIDE` row in `deadline_changes`) and stays `UNVERIFIED`.
+- **Calendar:** every `OPEN` calendar suggestion dated A becomes a calendar event with the same
+  owner, matter, title and start, lasting its measured minutes. About 30 more hearings, meetings
+  and calls fall between A−14 and A+30 at work hours, including a hearing on the S7 pretrial
+  conference date.
+- **Sync log:** one `CREATE` row (provider `SIMULATED`) per deadline, trigger event and calendar
+  event, logged at the instant the object was created.
+
 ### 7.4 Open invoices and payments
 
 A/R ages by days since invoice date, buckets 0–30, 31–60, 61–90, 91–120, over 120.

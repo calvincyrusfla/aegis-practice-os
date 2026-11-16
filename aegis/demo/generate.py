@@ -12,10 +12,11 @@ evergreen invoices paid from trust, disbursements, refunds, showcases S2, S3, S5
 deposit), the simulated bank statements and signed-off monthly three-way reconciliations of every
 trust account (aegis.demo.trust_recon_history), the two prospects of section 6.4 with their
 conflict searches, the open S6 hit, the sent engagement letter and its outbox e-mail
-(aegis.demo.intake_history), and last the accounting periods, H..M2 locked.
+(aegis.demo.intake_history), the deadlines of section 7.3 with their trigger events,
+verifications, the S7 trial date and its cascade, the calendar events and the simulated calendar
+sync log (aegis.demo.deadline_history), and last the accounting periods, H..M2 locked.
 
 Added in later batches:
-- deadlines and the trial-date cascade
 - showcase situations S1 to S10 (section 8)
 - the single-row demo state (section 11)
 """
@@ -40,6 +41,7 @@ from aegis.demo.billing_history import build_billing_history, write_billing_hist
 from aegis.demo.billing_setup_data import build_billing_setup, write_billing_setup
 from aegis.demo.clients import build_clients
 from aegis.demo.dates import DemoCalendar, add_months, default_anchor, local_instant
+from aegis.demo.deadline_history import build_deadline_history, write_deadline_history
 from aegis.demo.intake_history import build_intake_history, write_intake_history
 from aegis.demo.people import PeopleData, build_people
 from aegis.demo.time_data import build_time, write_time
@@ -109,6 +111,7 @@ def generate(engine: Engine, seed: int = DEFAULT_SEED, anchor: date | None = Non
         seed, calendar, people, clients, billing_history, trust_history.trust_paid
     )
     intake = build_intake_history(seed, calendar, people, clients)
+    deadlines = build_deadline_history(seed, calendar, people, clients, time_data)
     period_locks = build_period_locks(calendar, people, people.firm_id)
     counts: dict[str, int] = {}
 
@@ -141,6 +144,7 @@ def generate(engine: Engine, seed: int = DEFAULT_SEED, anchor: date | None = Non
         write_trust_history(connection, counts, trust_history)
         write_trust_recon_history(connection, counts, trust_recon)
         write_intake_history(connection, counts, intake)
+        write_deadline_history(connection, counts, deadlines)
         # Last: the database refuses writes dated in a locked period.
         write_period_locks(connection, counts, period_locks)
     counts["accounting_sync_runs"] = _post_past_months(engine, people, calendar)
