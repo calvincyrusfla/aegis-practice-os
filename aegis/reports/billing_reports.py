@@ -198,6 +198,7 @@ def billing_register(
 
 REALIZATION_COLUMNS = (
     Column("standard_value", "Standard value", "money"),
+    Column("unbilled_value", "Unbilled value", "money"),
     Column("billed_value", "Billed value", "money"),
     Column("collected_value", "Collected value", "money"),
     Column("billing_realization", "Billing realization", "percent"),
@@ -206,9 +207,12 @@ REALIZATION_COLUMNS = (
 )
 
 
-def _realization_cells(standard: Decimal, billed: Decimal, collected: Decimal) -> dict[str, object]:
+def _realization_cells(
+    standard: Decimal, billed: Decimal, collected: Decimal, unbilled: Decimal
+) -> dict[str, object]:
     return {
         "standard_value": standard,
+        "unbilled_value": unbilled,
         "billed_value": billed,
         "collected_value": collected,
         "billing_realization": _percent(billed, standard),
@@ -245,6 +249,7 @@ def realization(session: Session, user: SessionUser, filters: ReportFilters) -> 
     entries = session.execute(
         select(
             TimeEntry.entry_id,
+            TimeEntry.status,
             TimeEntry.matter_id,
             TimeEntry.timekeeper_id,
             TimeEntry.entry_date,
@@ -267,13 +272,14 @@ def realization(session: Session, user: SessionUser, filters: ReportFilters) -> 
     rules = [rule for rule in firm_rate_rules(session) if rule.scope == "FIRM"]
     groups: dict[str, tuple[str, list[Decimal]]] = {}
     group_of: dict[UUID, str] = {}
+    standard_of: dict[UUID, Decimal] = {}
     for e in entries:
         if by_timekeeper:
             key, label = str(e.timekeeper_id), e.full_name
         else:
             key, label = e.matter_number, f"{e.matter_number} {e.title}"
         group_of[e.entry_id] = key
-        totals = groups.setdefault(key, (label, [ZERO, ZERO, ZERO]))[1]
+        totals = groups.setdefault(key, (label, [ZERO, ZERO, ZERO, ZERO]))[1]
         try:
             rate = resolve_rate(
                 rules,
@@ -289,7 +295,11 @@ def realization(session: Session, user: SessionUser, filters: ReportFilters) -> 
             ).rate
         except RateError:
             rate = e.rate if e.rate is not None else Decimal(0)
-        totals[0] += to_money(Decimal(e.billable_minutes) * rate / 60)
+        value = to_money(Decimal(e.billable_minutes) * rate / 60)
+        if e.status == "BILLED":
+            standard_of[e.entry_id] = value  # counts once it is found on an issued invoice
+        else:
+            totals[3] += value
 
     paid = (
         select(func.coalesce(func.sum(PaymentApplication.amount), 0))
@@ -309,6 +319,7 @@ def realization(session: Session, user: SessionUser, filters: ReportFilters) -> 
         .join(Matter, Matter.matter_id == TimeEntry.matter_id)
         .where(
             *conditions,
+            TimeEntry.status == "BILLED",
             Invoice.status.in_(("ISSUED", "SENT")),
             Invoice.credit_of_invoice_id.is_(None),
         )
@@ -321,16 +332,17 @@ def realization(session: Session, user: SessionUser, filters: ReportFilters) -> 
         if invoice_total > 0:
             share = min(Decimal(1), max(Decimal(0), Decimal(applied) / invoice_total))
         totals = groups[group_of[entry_id]][1]
+        totals[0] += standard_of.pop(entry_id, ZERO)
         totals[1] += net
         totals[2] += to_money(net * share)
 
     rows: list[Mapping[str, object]] = []
-    for key, (label, (standard, billed, collected)) in sorted(
+    for key, (label, (standard, billed, collected, unbilled)) in sorted(
         groups.items(), key=lambda item: (item[1][0], item[0])
     ):
-        cells = _realization_cells(standard, billed, collected)
+        cells = _realization_cells(standard, billed, collected, unbilled)
         rows.append({"group_key": key, "group_label": label, **cells})
-    sums = [sum((v[1][i] for v in groups.values()), ZERO) for i in range(3)]
+    sums = [sum((v[1][i] for v in groups.values()), ZERO) for i in range(4)]
     return ReportResult(
         key="realization",
         title="Realization",
@@ -340,7 +352,7 @@ def realization(session: Session, user: SessionUser, filters: ReportFilters) -> 
             *REALIZATION_COLUMNS,
         ),
         rows=tuple(rows),
-        totals=_realization_cells(sums[0], sums[1], sums[2]),
+        totals=_realization_cells(sums[0], sums[1], sums[2], sums[3]),
         generated_at=_now(),
         labels=_labels(session, filters),
     )

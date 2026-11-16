@@ -163,6 +163,7 @@ included as negatives.
 |-----|-------|------|
 | group_label | Timekeeper or Matter (named after `group_by`) | text |
 | standard_value | Standard value | money |
+| unbilled_value | Unbilled value | money |
 | billed_value | Billed value | money |
 | collected_value | Collected value | money |
 | billing_realization | Billing realization | percent |
@@ -171,10 +172,13 @@ included as negatives.
 
 **Formulas:**
 
-- `standard_value` = sum over billable `RELEASED` and `BILLED` entries of `billable_minutes *
-  standard_rate`, as in time_summary.
+- `standard_value` = sum over billable `BILLED` entries that appear on an `ISSUED` or `SENT`
+  (not void) invoice of `billable_minutes * standard_rate`, as in time_summary. Realization is
+  measured on billed work only.
+- `unbilled_value` = sum over billable `RELEASED` (not yet billed) entries in the range of
+  `billable_minutes * standard_rate`. It is shown for information and used in no ratio.
 - `billed_value` = sum of the invoice fee-line amounts that bill those entries (after write-downs
-  on the line, before any invoice-level adjustment). Entries not yet billed contribute 0.
+  on the line, before any invoice-level adjustment).
 - `collected_value` = for each invoice, `billed_value of those entries * paid_share`, where
   `paid_share = (applications - reversed applications, including TRUST payments) / invoice
   total`, capped at 1 and never below 0. Credits and write-offs are not collections.
@@ -185,7 +189,7 @@ included as negatives.
 
 **Sort:** `group_label`.
 
-**Totals:** the three money columns; the percents are recomputed from the totals.
+**Totals:** the four money columns; the percents are recomputed from the totals.
 
 ## 6. ar_aging
 
