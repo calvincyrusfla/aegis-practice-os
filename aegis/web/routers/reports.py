@@ -12,9 +12,15 @@ from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response
+from sqlalchemy import func, select
 
+from aegis.auth.permissions import Permission, visible_matters_clause
 from aegis.core.money import to_money
 from aegis.errors import NotFound, PermissionDenied
+from aegis.models.matters import Matter
+from aegis.models.parties import Client
+from aegis.models.platform import User
+from aegis.models.trust import BankAccount
 from aegis.reports.export import to_csv, to_pdf
 from aegis.reports.model import ReportFilters, ReportResult
 from aegis.reports.registry import ReportSpec, available_reports, get_report
@@ -110,6 +116,82 @@ def list_reports(user: CurrentUser) -> list[dict[str, Any]]:
         if spec.group_by_options:
             item["group_by_options"] = list(spec.group_by_options)
         out.append(item)
+    return out
+
+
+@router.get("/options")
+def report_options(session: DbSession, user: CurrentUser) -> dict[str, Any]:
+    """Pick-list data for the report filters, limited to what the user may see."""
+    if not available_reports(user):
+        raise PermissionDenied(
+            "PERMISSION_DENIED",
+            "You don't have permission to run reports. Ask a managing partner to change your role.",
+        )
+    people = select(User.user_id, User.full_name).where(
+        User.firm_id == user.firm_id, User.is_timekeeper.is_(True), User.status == "ACTIVE"
+    )
+    if Permission.view_all_time not in user.permissions:
+        people = select(User.user_id, User.full_name).where(
+            User.firm_id == user.firm_id, User.user_id == user.user_id
+        )
+    timekeepers = session.execute(people.order_by(User.full_name, User.user_id)).tuples().all()
+
+    client_name = func.coalesce(Client.display_name, Client.legal_name)
+    matter_rows = (
+        session.execute(
+            select(Matter.matter_id, Matter.matter_number, Matter.title, Matter.client_id)
+            .where(Matter.firm_id == user.firm_id, visible_matters_clause(user.user_id))
+            .order_by(Matter.matter_number, Matter.matter_id)
+        )
+        .tuples()
+        .all()
+    )
+    client_rows = (
+        session.execute(
+            select(Client.client_id, client_name)
+            .where(
+                Client.firm_id == user.firm_id,
+                Client.client_id.in_(
+                    select(Matter.client_id).where(
+                        Matter.firm_id == user.firm_id, visible_matters_clause(user.user_id)
+                    )
+                ),
+            )
+            .order_by(client_name, Client.client_id)
+        )
+        .tuples()
+        .all()
+    )
+    areas = (
+        session.execute(
+            select(Matter.practice_area)
+            .where(Matter.firm_id == user.firm_id, visible_matters_clause(user.user_id))
+            .distinct()
+            .order_by(Matter.practice_area)
+        )
+        .scalars()
+        .all()
+    )
+    out: dict[str, Any] = {
+        "timekeepers": [{"id": str(uid), "name": name} for uid, name in timekeepers],
+        "clients": [{"id": str(cid), "name": name} for cid, name in client_rows],
+        "matters": [
+            {"id": str(mid), "number": number, "title": title, "client_id": str(cid)}
+            for mid, number, title, cid in matter_rows
+        ],
+        "practice_areas": [a for a in areas if a],
+    }
+    if Permission.view_trust in user.permissions:
+        accounts = (
+            session.execute(
+                select(BankAccount.bank_account_id, BankAccount.display_name)
+                .where(BankAccount.firm_id == user.firm_id, BankAccount.kind == "TRUST")
+                .order_by(BankAccount.display_name, BankAccount.bank_account_id)
+            )
+            .tuples()
+            .all()
+        )
+        out["trust_accounts"] = [{"id": str(aid), "name": name} for aid, name in accounts]
     return out
 
 

@@ -28,6 +28,23 @@ how it ties out is in `docs/reports.md`.
 | `trust_journal` | Trust | date_range, bank_account (required) | `view_trust` |
 | `trust_reconciliation_summary` | Trust | date_range, bank_account | `view_trust` |
 
+`GET /api/reports/options` returns the pick lists for the report filters (403 `PERMISSION_DENIED` when
+the user may run no report):
+
+```json
+{"timekeepers": [{"id": "...", "name": "Eleanor Vance"}],
+ "clients": [{"id": "...", "name": "Ostrander Marine Supply"}],
+ "matters": [{"id": "...", "number": "2024-0003-001", "title": "...", "client_id": "..."}],
+ "practice_areas": ["COMMERCIAL"],
+ "trust_accounts": [{"id": "...", "name": "IOLTA Operating Trust"}]}
+```
+
+- `timekeepers`: active timekeepers by name; a user without `view_all_time` gets only themself.
+- `matters`: every matter the user may see, open and closed, with ethical walls applied.
+- `clients`: clients with at least one of those matters; `practice_areas`: the distinct practice areas
+  of those matters.
+- `trust_accounts`: the firm's trust bank accounts, present only for users with `view_trust`.
+
 `GET /api/reports/{key}` runs one report. Query parameters: `date_from`, `date_to`, `as_of` (ISO
 dates), repeatable `timekeeper_id`, `client_id`, `matter_id`, `practice_area`, and `bank_account_id`,
 `group_by`. The answer:
