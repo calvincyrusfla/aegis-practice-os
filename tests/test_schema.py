@@ -62,6 +62,12 @@ def test_metadata_has_every_core_table() -> None:
         "conflict_hits",
         "signature_requests",
         "outbox_messages",
+        "matter_events",
+        "deadlines",
+        "deadline_verifications",
+        "deadline_changes",
+        "calendar_events",
+        "calendar_sync_log",
     }
     assert expected <= set(metadata.tables)
     assert "pending_amount" in metadata.tables["matter_trust_balances"].c
@@ -113,7 +119,7 @@ def test_upgrade_downgrade_upgrade(pg_admin_url: str) -> None:
                     ).scalar_one()
                     assert present is not None
                     head = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-                    assert head == "0013_prospect_contact"
+                    assert head == "0014_deadlines"
             finally:
                 engine.dispose()
             command.downgrade(alembic_config(url), "0007_trust_reconciliation")

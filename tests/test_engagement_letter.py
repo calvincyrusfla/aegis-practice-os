@@ -120,7 +120,9 @@ def test_signer_name_for_an_organization() -> None:
     assert b"Dear Dana Mercer," in text
     assert b"Dana Mercer, for Corvane Freight LLC" in text
     assert b"Dear Corvane Freight LLC" not in text
-    plain = _visible_text(render_engagement_letter(_letter(client_name="Corvane Freight LLC"), compress=False))
+    plain = _visible_text(
+        render_engagement_letter(_letter(client_name="Corvane Freight LLC"), compress=False)
+    )
     assert b"Dear Corvane Freight LLC," in plain
     assert b", for Corvane Freight LLC" not in plain
     person = _visible_text(render_engagement_letter(_letter(), compress=False))
