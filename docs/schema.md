@@ -629,6 +629,105 @@ reversal row (negative amount, `reverses_application_id`, `applied_on = p_return
 every positive application not yet reversed, then sets `status` to `RETURNED`, `returned_on`
 and `return_reason`.
 
+## Deadlines (migration 0014)
+
+Migration `0014_deadlines` adds six firm-scoped tables, each with row-level security and the
+audit trigger. Models: `aegis.models.deadlines`. The rule set is always labelled "Sample rules
+(demo)" and is never presented as real law. `aegis_app` may select, insert and update
+`matter_events`, `deadlines` and `calendar_events` (these three also keep `updated_at` by
+trigger); the other three tables allow only SELECT and INSERT.
+
+### matter_events
+
+| Column | Type | Rule |
+|--------|------|------|
+| event_id | UUID | Primary key |
+| firm_id | UUID | Required |
+| matter_id | UUID | Required; references `matters` |
+| event_type | VARCHAR(40) | `TRIAL_DATE`, `COMPLAINT_SERVED`, `AMENDED_COMPLAINT_SERVED`, `MOTION_SERVED`, `DISCOVERY_SERVED` |
+| court_code | VARCHAR(40) | `WM_CIRCUIT_BAYVIEW` or `WM_DISTRICT` |
+| event_date | DATE | Required |
+| subject | VARCHAR(200) | Optional |
+| rule_set_code | VARCHAR(40) | Required; default `WM-SAMPLE-2026` |
+| created_by | UUID | Required; references `users` |
+| created_at, updated_at | TIMESTAMPTZ | Default now |
+
+A partial unique index on `(matter_id)` where `event_type = 'TRIAL_DATE'` allows one trial
+date per matter.
+
+### deadlines
+
+| Column | Type | Rule |
+|--------|------|------|
+| deadline_id | UUID | Primary key |
+| firm_id, matter_id | UUID | Required; `matter_id` references `matters` |
+| title | VARCHAR(200) | Required |
+| due_date | DATE | Required |
+| source | VARCHAR(10) | `RULE` or `MANUAL` |
+| event_id | UUID | Optional; references `matter_events` |
+| rule_set_code, rule_code, court_code | VARCHAR(40) | Optional |
+| computed_due_date | DATE | Optional; what the rule computed |
+| explanation, override_reason | TEXT | Optional |
+| assigned_to | UUID | Optional; references `users` |
+| calculated_by | UUID | Required; references `users` |
+| status | VARCHAR(10) | `OPEN`, `COMPLETE`, `CANCELLED`; default `OPEN` |
+| completed_at, completed_by | TIMESTAMPTZ, UUID | Set exactly when `COMPLETE`; `completed_by` references `users` |
+| cancel_reason | TEXT | Set exactly when `CANCELLED` |
+| verification_status | VARCHAR(12) | `UNVERIFIED`, `VERIFIED`, `DISPUTED`; default `UNVERIFIED` |
+| created_at, updated_at | TIMESTAMPTZ | Default now |
+
+Checks: a `RULE` deadline needs `event_id`, `rule_set_code`, `rule_code`, `court_code` and
+`computed_due_date`; a `MANUAL` deadline has `event_id`, `rule_code` and `computed_due_date`
+empty; a `RULE` deadline whose `due_date` differs from `computed_due_date` needs
+`override_reason`. Indexes on `(firm_id, due_date)` and `(event_id)`.
+
+The trigger `aegis_deadline_guard()` runs before every update:
+
+| Case | Error code |
+|------|------------|
+| Status changes other than `OPEN` to `COMPLETE` or `OPEN` to `CANCELLED` | `DEADLINE_STATUS` |
+| `due_date` changes while the status is not `OPEN` | `DEADLINE_CLOSED` |
+| `verification_status` changes outside the verification trigger (`pg_trigger_depth() > 1`) | `VERIFICATION_ONLY_BY_ROW` |
+
+A change of `due_date` also sets `verification_status` back to `UNVERIFIED`.
+
+### deadline_verifications
+
+Insert-only. Columns: `verification_id`, `firm_id`, `deadline_id` (references `deadlines`),
+`verified_by` (references `users`), `verified_at` (default now), `checked_due_date` (DATE),
+`outcome` (`CONFIRMED` or `DISPUTED`) and `note` (TEXT, required when `DISPUTED`).
+
+| Guard | Case | Error code |
+|-------|------|------------|
+| Before insert | The deadline is not `OPEN` | `DEADLINE_CLOSED` |
+| | `verified_by` is the deadline's `calculated_by` | `SAME_PERSON` |
+| | `CONFIRMED` and `checked_due_date` differs from the deadline's `due_date` | `VERIFY_MISMATCH` |
+| Before update or delete | Always | `VERIFICATION_IMMUTABLE` |
+
+After an insert, `deadlines.verification_status` becomes `VERIFIED` (`CONFIRMED`) or
+`DISPUTED`.
+
+### deadline_changes
+
+Insert-only (`CHANGE_LOG_IMMUTABLE` on update or delete). Columns: `change_id`, `firm_id`,
+`deadline_id` (references `deadlines`), `event_id` (optional, references `matter_events`),
+`old_due_date`, `new_due_date` (DATE), `reason` (`CASCADE`, `OVERRIDE`, `MANUAL_EDIT`), `note`
+(TEXT, optional), `changed_by` (references `users`) and `changed_at` (default now).
+
+### calendar_events
+
+Columns: `calendar_event_id`, `firm_id`, `matter_id` (optional, references `matters`),
+`owner_user_id` (references `users`), `kind` (`HEARING`, `MEETING`, `CALL`, `OTHER`), `title`
+(VARCHAR(200)), `starts_at`, `ends_at` (TIMESTAMPTZ, `ends_at` not before `starts_at`),
+`all_day` (default false), `location` (VARCHAR(200), optional), `created_at`, `updated_at`.
+
+### calendar_sync_log
+
+Insert-only (`SYNC_LOG_IMMUTABLE` on update or delete). Columns: `log_id`, `firm_id`,
+`object_kind` (`DEADLINE`, `MATTER_EVENT`, `CALENDAR_EVENT`), `object_id` (UUID), `action`
+(`CREATE`, `UPDATE`, `DELETE`), `summary` (TEXT, required), `provider` (default `SIMULATED`)
+and `logged_at` (default now).
+
 ## Row-level security
 
 Every table except `firms` has `firm_id`, and row-level security is on for all of them. The

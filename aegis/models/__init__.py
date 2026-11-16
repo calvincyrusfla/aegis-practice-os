@@ -18,6 +18,14 @@ from aegis.models.billing import (
     PrebillLine,
 )
 from aegis.models.billing_setup import ClientBillingSettings, GuidelineSetRow, RateRuleRow
+from aegis.models.deadlines import (
+    CalendarEvent,
+    CalendarSyncLog,
+    Deadline,
+    DeadlineChange,
+    DeadlineVerification,
+    MatterEvent,
+)
 from aegis.models.intake import (
     ConflictHit,
     ConflictSearch,
@@ -48,11 +56,16 @@ __all__ = [
     "BankStatement",
     "BankStatementLine",
     "BillRun",
+    "CalendarEvent",
+    "CalendarSyncLog",
     "Client",
     "ClientBillingSettings",
     "ClientContact",
     "ConflictHit",
     "ConflictSearch",
+    "Deadline",
+    "DeadlineChange",
+    "DeadlineVerification",
     "EthicalWall",
     "Expense",
     "Firm",
@@ -65,6 +78,7 @@ __all__ = [
     "InvoiceReminder",
     "Matter",
     "MatterBillingTerms",
+    "MatterEvent",
     "MatterFeeMilestone",
     "MatterParty",
     "MatterSplitPayer",
