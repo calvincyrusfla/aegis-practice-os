@@ -31,6 +31,7 @@ from sqlalchemy.orm import Session
 from aegis.audit import with_reason
 from aegis.auth.permissions import Permission, require_matter_access
 from aegis.errors import AegisError, NotFound, PermissionDenied, from_db_message
+from aegis.intake.conflicts import normalize
 from aegis.intake.engagement import (
     Arrangement,
     EngagementLetter,
@@ -76,6 +77,7 @@ MIN_TOKEN_LENGTH = 32
 
 _FIELD_LIMITS: dict[str, int] = {
     "name": 200,
+    "contact_name": 200,
     "phone": 40,
     "address_line1": 200,
     "address_line2": 200,
@@ -476,6 +478,42 @@ class IntakeService:
         ).scalar_one()
         return True, int(count)
 
+    def _unsearched_names(self, prospect: Prospect) -> list[str]:
+        """Names and aliases of the prospect and its parties missing from the latest search (rule 5).
+
+        Coverage is checked against the search's stored terms, not the status, so a status forced to
+        CLEARED does not hide a name that was never searched. A removed party needs no new search.
+        """
+        terms = self.session.execute(
+            select(ConflictSearch.terms)
+            .where(
+                ConflictSearch.prospect_id == prospect.prospect_id,
+                ConflictSearch.firm_id == self.user.firm_id,
+            )
+            .order_by(ConflictSearch.run_at.desc(), ConflictSearch.search_id.desc())
+            .limit(1)
+        ).scalar_one_or_none()
+        searched = {
+            str(term.get("normalized"))
+            for term in (terms or [])
+            if isinstance(term, Mapping) and term.get("normalized")
+        }
+        names = [prospect.name, *(prospect.aliases or [])]
+        for party in self.parties(prospect.prospect_id):
+            names += [party.name, *(party.aliases or [])]
+        missing: dict[str, str] = {}
+        for name in names:
+            normalized = normalize(name)
+            if normalized and normalized not in searched:
+                missing.setdefault(normalized, name)
+        return list(missing.values())
+
+    def _signer_name(self, prospect: Prospect) -> str | None:
+        """The person who signs for an organization, when one is named; None means the prospect itself."""
+        if prospect.kind == "ORGANIZATION" and prospect.contact_name:
+            return prospect.contact_name
+        return None
+
     def _letter(self, prospect: Prospect, attorney: User) -> EngagementLetter:
         terms: Mapping[str, Any] = prospect.terms or {}
         arrangement = prospect.billing_arrangement
@@ -498,6 +536,7 @@ class IntakeService:
             firm_phone="",
             letter_date=date.today(),
             client_name=prospect.name,
+            signer_name=self._signer_name(prospect),
             client_address_lines=tuple(
                 line for line in (prospect.address_line1, prospect.address_line2, city_line) if line
             ),
@@ -533,6 +572,13 @@ class IntakeService:
         searched, open_hits = self._open_hits(prospect_id)
         if not searched:
             raise AegisError("SEARCH_REQUIRED", "Run a conflict search before sending the engagement letter.")
+        unsearched = self._unsearched_names(prospect)
+        if unsearched:
+            raise AegisError(
+                "SEARCH_REQUIRED",
+                f"These names were not in the last conflict search: {', '.join(unsearched)}. "
+                "Run a new conflict search before sending the engagement letter.",
+            )
         if open_hits:
             raise AegisError(
                 "UNRESOLVED_HITS",
@@ -559,6 +605,7 @@ class IntakeService:
             raise AegisError("TERMS_INCOMPLETE", f"The billing terms are incomplete: {exc}.") from None
         token = secrets.token_urlsafe(32)
         title = f"Engagement letter - {prospect.matter_title}"
+        signer = self._signer_name(prospect) or prospect.name
         request = SignatureRequest(
             firm_id=self.user.firm_id,
             document_kind="ENGAGEMENT_LETTER",
@@ -566,7 +613,7 @@ class IntakeService:
             title=title,
             document=pdf,
             document_sha256=hashlib.sha256(pdf).hexdigest(),
-            signer_name=prospect.name,
+            signer_name=signer,
             signer_email=prospect.email,
             status="SENT",
             method="SIMULATED",
@@ -587,7 +634,7 @@ class IntakeService:
                 to=[sent_to],
                 subject=title,
                 body=(
-                    f"Dear {prospect.name},\n\nPlease review and sign the attached engagement letter for "
+                    f"Dear {signer},\n\nPlease review and sign the attached engagement letter for "
                     f"{matter_title}.\n\nSign here: /sign/{token}\n\n{self.user.firm_name}"
                 ),
                 attachments=[Attachment("engagement-letter.pdf", "application/pdf", pdf)],

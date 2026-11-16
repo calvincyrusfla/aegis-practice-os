@@ -1,8 +1,9 @@
 """JSON API for intake under /api/intake (see docs/api-intake.md).
 
-A thin layer over ``aegis.intake.service.IntakeService`` and ``aegis.intake.conflict_service.ConflictService``.
-The services check permissions and ethical walls and raise ``AegisError``, which the app's error handlers
-turn into ``{"code", "message"}`` JSON.
+A thin layer over ``aegis.intake.service.IntakeService`` and
+``aegis.intake.conflict_service.ConflictService``. The services check permissions and ethical
+walls and raise ``AegisError``, which the app's error handlers turn into ``{"code", "message"}``
+JSON.
 """
 
 from __future__ import annotations
@@ -14,13 +15,13 @@ from uuid import UUID
 
 from fastapi import APIRouter, Response
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from aegis.errors import NotFound
-from aegis.intake.conflict_service import ConflictService, HitView, SearchResult
+from aegis.intake.conflict_service import OPEN_STATUSES, ConflictService, HitView, SearchResult
 from aegis.intake.service import IntakeService
-from aegis.models.intake import ConflictSearch, Prospect, SignatureRequest
+from aegis.models.intake import ConflictHit, ConflictSearch, Prospect, SignatureRequest
 from aegis.models.matters import Matter
 from aegis.models.parties import Client
 from aegis.models.platform import User
@@ -33,6 +34,7 @@ class ProspectBody(BaseModel):
     kind: str
     name: str
     aliases: list[str] | None = None
+    contact_name: str | None = None
     email: str | None = None
     phone: str | None = None
     address_line1: str | None = None
@@ -90,6 +92,7 @@ def _prospect_json(session: Session, prospect: Prospect) -> dict[str, Any]:
         "kind": prospect.kind,
         "name": prospect.name,
         "aliases": list(prospect.aliases or []),
+        "contact_name": prospect.contact_name,
         "email": prospect.email,
         "phone": prospect.phone,
         "address_line1": prospect.address_line1,
@@ -116,6 +119,24 @@ def _prospect_json(session: Session, prospect: Prospect) -> dict[str, Any]:
     }
 
 
+def _hit_clients(session: Session, hit_ids: list[UUID]) -> dict[UUID, tuple[str, int]]:
+    """For hits on a client with no matter link: hit id -> (client legal name, open matter count)."""
+    if not hit_ids:
+        return {}
+    open_matters = (
+        select(func.count())
+        .select_from(Matter)
+        .where(Matter.client_id == Client.client_id, Matter.status.in_(OPEN_STATUSES))
+        .scalar_subquery()
+    )
+    rows = session.execute(
+        select(ConflictHit.hit_id, Client.legal_name, open_matters.label("open_matters"))
+        .join(Client, Client.client_id == ConflictHit.matched_client_id)
+        .where(ConflictHit.hit_id.in_(hit_ids), ConflictHit.matched_matter_id.is_(None))
+    ).all()
+    return {row.hit_id: (row.legal_name, int(row.open_matters)) for row in rows}
+
+
 def _hits_json(session: Session, hits: list[HitView]) -> list[dict[str, Any]]:
     matter_ids = {h.matter_id for h in hits if h.matter_id is not None}
     matters: dict[UUID, tuple[str, str, str]] = {}
@@ -126,6 +147,7 @@ def _hits_json(session: Session, hits: list[HitView]) -> list[dict[str, Any]]:
             .where(Matter.matter_id.in_(matter_ids))
         ).all()
         matters = {r.matter_id: (r.matter_number, r.title, r.legal_name) for r in rows}
+    clients = _hit_clients(session, [h.hit_id for h in hits if h.matter_id is None and not h.hidden])
     resolvers = _names(session, [h.resolved_by for h in hits])
     out: list[dict[str, Any]] = []
     for hit in hits:
@@ -134,6 +156,9 @@ def _hits_json(session: Session, hits: list[HitView]) -> list[dict[str, Any]]:
             None,
             None,
         )
+        open_matter_count: int | None = None
+        if hit.hit_id in clients:
+            client, open_matter_count = clients[hit.hit_id]
         out.append(
             {
                 "hit_id": str(hit.hit_id),
@@ -145,6 +170,7 @@ def _hits_json(session: Session, hits: list[HitView]) -> list[dict[str, Any]]:
                 "matter_number": number,
                 "matter_title": title,
                 "client_name": client,
+                "open_matter_count": open_matter_count,
                 "hidden": hit.hidden,
                 "resolution": hit.resolution,
                 "resolution_reason": hit.resolution_reason,

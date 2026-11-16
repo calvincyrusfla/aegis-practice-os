@@ -5,6 +5,7 @@ Runs on a demo database as aegis_app through firm_session. All people and firms 
 
 from __future__ import annotations
 
+import json
 import re
 import secrets
 from collections.abc import Callable, Iterator
@@ -20,6 +21,7 @@ from sqlalchemy.engine import make_url
 from aegis.db import make_engine, upgrade_head
 from aegis.demo.generate import generate
 from aegis.errors import AegisError, NotFound, PermissionDenied
+from aegis.intake.conflicts import normalize
 from aegis.intake.outbox import Attachment, record_message
 from aegis.intake.service import IntakeService, SigningService
 from aegis.tenancy import firm_session
@@ -99,13 +101,25 @@ def _set_status(world: dict[str, Any], prospect_id: UUID, status: str) -> None:
 
 
 def _search(world: dict[str, Any], prospect_id: UUID, *, resolution: str = "OPEN") -> UUID:
-    """Simulate a conflict search with one hit in the given resolution."""
+    """Simulate a conflict search with one hit in the given resolution.
+
+    Its terms are every current name and alias of the prospect and its parties, as a real search stores.
+    """
+    names = _owner(
+        world,
+        "SELECT n.name FROM prospects pr CROSS JOIN LATERAL unnest(ARRAY[pr.name::text] || pr.aliases) "
+        "AS n(name) WHERE pr.prospect_id = :p UNION ALL SELECT n.name FROM prospect_parties pp "
+        "CROSS JOIN LATERAL unnest(ARRAY[pp.name::text] || pp.aliases) AS n(name) WHERE pp.prospect_id = :p",
+        p=prospect_id,
+    )
+    terms = [{"name": n, "normalized": normalize(n), "side": "PROSPECT", "role": None} for n in names]
     search_id: UUID = _owner(
         world,
-        "INSERT INTO conflict_searches (firm_id, prospect_id, run_by, hit_count) "
-        "VALUES (:f, :p, :u, 1) RETURNING search_id",
+        "INSERT INTO conflict_searches (firm_id, prospect_id, terms, run_by, hit_count) "
+        "VALUES (:f, :p, CAST(:t AS jsonb), :u, 1) RETURNING search_id",
         f=world["firm_id"],
         p=prospect_id,
+        t=json.dumps(terms),
         u=world["users"]["Gerald Ashby"],
     )[0]
     extra = ""
@@ -376,23 +390,82 @@ def test_changed_intake_goes_back_to_draft(world: dict[str, Any]) -> None:
     with _as(world) as svc:
         svc.update_prospect(prospect_id, phone="555-0100", practice_area="Corporate")
         assert svc.get_prospect(prospect_id).status == "CLEARED"
-        svc.update_prospect(prospect_id, name="Quennell Harbour Tours LLC")
-        assert svc.get_prospect(prospect_id).status == "DRAFT"
-    _set_status(world, prospect_id, "CLEARED")
-    with _as(world) as svc:
-        svc.update_prospect(prospect_id, aliases=["Quennell Tours"])
-        assert svc.get_prospect(prospect_id).status == "DRAFT"
-    _set_status(world, prospect_id, "WAIVED")
+
+    def searched_again() -> None:
+        _resolve(world, _search(world, prospect_id))
+        _set_status(world, prospect_id, "CLEARED")
+
+    # Rule 5: each new name needs a new search, even when the status is forced back to CLEARED.
     with _as(world) as svc:
         party = svc.add_party(prospect_id, name="Rook Salvage Ltd", role="ADVERSE_PARTY")
         party_id = party.prospect_party_id
         assert svc.get_prospect(prospect_id).status == "DRAFT"
     _set_status(world, prospect_id, "CLEARED")
     with _as(world) as svc:
+        assert _code(lambda: svc.send_engagement(prospect_id)) == "SEARCH_REQUIRED"
+    searched_again()
+
+    with _as(world) as svc:
+        svc.update_prospect(prospect_id, name="Quennell Harbour Tours LLC")
+        assert svc.get_prospect(prospect_id).status == "DRAFT"
+    _set_status(world, prospect_id, "CLEARED")
+    with _as(world) as svc:
+        assert _code(lambda: svc.send_engagement(prospect_id)) == "SEARCH_REQUIRED"
+    searched_again()
+
+    with _as(world) as svc:
+        svc.update_prospect(prospect_id, aliases=["Quennell Tours"])
+        assert svc.get_prospect(prospect_id).status == "DRAFT"
+    _set_status(world, prospect_id, "WAIVED")
+    with _as(world) as svc:
+        assert _code(lambda: svc.send_engagement(prospect_id)) == "SEARCH_REQUIRED"
+    searched_again()
+
+    # Removing a party leaves nothing unsearched: the letter can go.
+    with _as(world) as svc:
         svc.remove_party(prospect_id, party_id)
         assert svc.get_prospect(prospect_id).status == "CLEARED"
         assert svc.parties(prospect_id) == []
-        assert _code(lambda: svc.send_engagement(prospect_id)) == "SEARCH_REQUIRED"
+        svc.send_engagement(prospect_id)
+        assert svc.get_prospect(prospect_id).status == "ENGAGEMENT_SENT"
+
+
+def test_contact_person_signs_for_an_organization(world: dict[str, Any]) -> None:
+    def signer(prospect_id: UUID) -> str:
+        with _as(world) as svc:
+            sent = svc.send_engagement(prospect_id)
+        return str(
+            _owner(world, "SELECT signer_name FROM signature_requests WHERE token = :t", t=sent.token)[0]
+        )
+
+    organization = _draft(world, "Corvane Freight LLC", contact_name=" Dana Mercer ")
+    with _as(world) as svc:
+        assert svc.get_prospect(organization).contact_name == "Dana Mercer"
+    _resolve(world, _search(world, organization))
+    _set_status(world, organization, "CLEARED")
+    assert signer(organization) == "Dana Mercer"
+
+    no_contact = _cleared(world, "Wrenfield Cartage Co")
+    assert signer(no_contact) == "Wrenfield Cartage Co"
+
+    with _as(world) as svc:
+        person = svc.create_prospect(
+            kind="PERSON",
+            name="Iris Calloway",
+            contact_name="Someone Else",
+            email="iris@example.com",
+            practice_area="Litigation",
+            matter_title="Lease dispute",
+            billing_arrangement="HOURLY",
+            terms=HOURLY_TERMS,
+            responsible_attorney_id=world["users"]["Thomas Whitcombe"],
+        ).prospect_id
+        svc.update_prospect(person, contact_name=None)
+        assert svc.get_prospect(person).contact_name is None
+        svc.update_prospect(person, contact_name="Someone Else")
+    _resolve(world, _search(world, person))
+    _set_status(world, person, "CLEARED")
+    assert signer(person) == "Iris Calloway"
 
 
 def test_validation(world: dict[str, Any]) -> None:

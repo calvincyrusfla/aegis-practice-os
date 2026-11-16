@@ -113,6 +113,21 @@ def test_payment_terms_and_demo_note() -> None:
     assert b"Demo data - fictional firm" in demo
 
 
+def test_signer_name_for_an_organization() -> None:
+    data = render_engagement_letter(
+        _letter(client_name="Corvane Freight LLC", signer_name="Dana Mercer"), compress=False)
+    text = _visible_text(data)
+    assert b"Dear Dana Mercer," in text
+    assert b"Dana Mercer, for Corvane Freight LLC" in text
+    assert b"Dear Corvane Freight LLC" not in text
+    plain = _visible_text(render_engagement_letter(_letter(client_name="Corvane Freight LLC"), compress=False))
+    assert b"Dear Corvane Freight LLC," in plain
+    assert b", for Corvane Freight LLC" not in plain
+    person = _visible_text(render_engagement_letter(_letter(), compress=False))
+    assert b"Dear Iris Calloway," in person
+    assert b"Iris Calloway, for" not in person
+
+
 def test_compressed_default_is_pdf() -> None:
     assert render_engagement_letter(_letter()).startswith(b"%PDF")
 
