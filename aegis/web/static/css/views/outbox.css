@@ -1,0 +1,115 @@
+.outbox__note {
+  margin: 0 0 var(--space-3);
+}
+
+.outbox__field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.outbox__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.outbox__left,
+.outbox__detail {
+  background: var(--color-card);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+  min-width: 0;
+}
+
+.outbox__table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.outbox__table th,
+.outbox__table td {
+  text-align: left;
+  padding: var(--space-2);
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.outbox__count {
+  text-align: right;
+}
+
+.outbox__open {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--color-primary);
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.outbox__open[aria-pressed='true'] {
+  font-weight: 600;
+}
+
+.outbox__open:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+}
+
+.outbox__row--selected {
+  background: var(--color-well);
+}
+
+.outbox__pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.outbox__meta {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-1) var(--space-3);
+  margin: 0 0 var(--space-3);
+}
+
+.outbox__meta dt {
+  color: var(--color-ink-secondary);
+}
+
+.outbox__meta dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.outbox__body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  background: var(--color-well);
+  border-radius: var(--radius);
+  padding: var(--space-3);
+  max-height: 24rem;
+  overflow: auto;
+}
+
+.outbox__files {
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+.outbox .visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

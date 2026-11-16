@@ -10,6 +10,12 @@ const TABS = [
     load: () => import('../settings/import-panel.js'),
     entry: 'renderImportPanel',
   },
+  {
+    id: 'outbox',
+    label: 'Outbox',
+    load: () => import('../settings/outbox-panel.js'),
+    entry: 'renderOutboxPanel',
+  },
 ];
 
 let cleanup = null;
