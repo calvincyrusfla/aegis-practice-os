@@ -19,6 +19,7 @@ from aegis.models.billing import (
 )
 from aegis.models.billing_setup import ClientBillingSettings, GuidelineSetRow, RateRuleRow
 from aegis.models.matters import EthicalWall, Matter, MatterParty, MatterTeamMember
+from aegis.models.migration import TimeslipsImport, TimeslipsImportFile
 from aegis.models.parties import Client, ClientContact, Party
 from aegis.models.platform import AccountingPeriod, AuditLog, Firm, Role, User, UserRole
 from aegis.models.time import ActivitySignal, TimeEntry, Timer
@@ -68,6 +69,8 @@ __all__ = [
     "Role",
     "TimeEntry",
     "Timer",
+    "TimeslipsImport",
+    "TimeslipsImportFile",
     "TrustDepositClearance",
     "TrustDisbursementRequest",
     "TrustHoldPeriod",
