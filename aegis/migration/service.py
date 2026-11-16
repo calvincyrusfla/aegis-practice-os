@@ -91,6 +91,8 @@ class ImportOutcome:
     issues: tuple[ImportIssue, ...]
     tieout: dict[str, Any] | None
     report: TieOut | None = None
+    balances_as_of: date | None = None
+    """The as-of date of balances.csv when all its rows share one date, else None."""
 
     @property
     def errors(self) -> tuple[ImportIssue, ...]:
@@ -255,6 +257,12 @@ def _staged_counts(staged: StagedImport) -> dict[str, int]:
         "trust": len(staged.trust_transactions),
         "balances": len(staged.balances),
     }
+
+
+def balances_as_of(staged: StagedImport) -> date | None:
+    """The as-of date of balances.csv when all its rows share one date, else None."""
+    dates = {b.as_of for b in staged.balances}
+    return next(iter(dates)) if len(dates) == 1 else None
 
 
 def _parser_issues(staged: StagedImport) -> list[ImportIssue]:
@@ -512,7 +520,13 @@ class TimeslipsImportService:
         kept = False
         savepoint = self.session.begin_nested()
         try:
-            where = self._sandbox() if target is None else target
+            if target is None:
+                where = self._sandbox()
+            else:
+                # The trust import function and row-level security act for app.firm_id, which the
+                # caller's transaction may not have set: act for the target firm and user.
+                where = target
+                self._restore(str(where.firm_id), str(where.user_id))
             settings = ImportSettings(cutover, where.operating, where.trust)
             result = write_import(self.session, where.firm_id, where.user_id, staged, settings, import_id)
             issues += [
@@ -594,7 +608,11 @@ class TimeslipsImportService:
             params,
         )
 
-    def _outcome(self, import_id: UUID, report: TieOut | None = None) -> ImportOutcome:
+    def _outcome(
+        self, import_id: UUID, report: TieOut | None = None, staged: StagedImport | None = None
+    ) -> ImportOutcome:
+        if staged is None:
+            staged = self._staged(import_id)
         status, cutover, issues, tieout = self._execute(
             "SELECT status, cutover, issues, tieout FROM timeslips_imports "
             "WHERE import_id = :i AND firm_id = :f",
@@ -608,6 +626,7 @@ class TimeslipsImportService:
             tuple(ImportIssue.from_json(i) for i in issues or []),
             tieout,
             report,
+            balances_as_of(staged),
         )
 
     # --- public API ---
@@ -721,7 +740,7 @@ class TimeslipsImportService:
                 ),
                 rows,
             )
-        return self._outcome(import_id)
+        return self._outcome(import_id, staged=staged)
 
     def dry_run(
         self,
@@ -765,7 +784,7 @@ class TimeslipsImportService:
             trust=trust,
             set_accounts=not self.demo,
         )
-        return self._outcome(import_id, report)
+        return self._outcome(import_id, report, staged)
 
     def _resolve(
         self, operating: UUID | None, trust: UUID | None, issues: list[ImportIssue]
@@ -827,7 +846,7 @@ class TimeslipsImportService:
             report,
             _staged_counts(staged),
         )
-        return self._outcome(import_id, report)
+        return self._outcome(import_id, report, staged)
 
 
 __all__ = [
@@ -836,6 +855,7 @@ __all__ = [
     "ImportOutcome",
     "StoredFile",
     "TimeslipsImportService",
+    "balances_as_of",
     "cutover_issues",
     "tieout_from_json",
     "tieout_json",

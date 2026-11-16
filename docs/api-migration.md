@@ -52,9 +52,12 @@ locked-month and write checks use the codes of migration.md (`DATED_AFTER_CUTOVE
 Money is a string to the cent; `hours` is in whole minutes (an integer). `difference` is Aegis
 minus Timeslips. `found` is false when Aegis has no matter for the Timeslips nickname.
 
-**Import**: `{import_id, status, cutover, issues, error_count, warning_count, tieout}`. `status`
-is `STAGED`, `DRY_RUN_OK`, `DRY_RUN_FAILED`, `COMMITTED` or `FAILED`; `tieout` is a tie-out or
-`null` before the first dry run (or when the last run stopped before writing).
+**Import**: `{import_id, status, cutover, balances_as_of, issues, error_count, warning_count,
+tieout}`. `status` is `STAGED`, `DRY_RUN_OK`, `DRY_RUN_FAILED`, `COMMITTED` or `FAILED`; `tieout`
+is a tie-out or `null` before the first dry run (or when the last run stopped before writing).
+`balances_as_of` is the as-of date of the control totals in `balances.csv` (`"2026-09-30"`) when
+all its rows share one date, else `null` (no balances file, no valid rows, or rows with different
+dates).
 
 ## Endpoints
 

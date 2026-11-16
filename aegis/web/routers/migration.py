@@ -261,6 +261,7 @@ def _payload(outcome: ImportOutcome) -> dict[str, Any]:
         "import_id": str(outcome.import_id),
         "status": outcome.status,
         "cutover": outcome.cutover.isoformat(),
+        "balances_as_of": None if outcome.balances_as_of is None else outcome.balances_as_of.isoformat(),
         "issues": [i.to_json() for i in outcome.issues],
         "error_count": len(outcome.errors),
         "warning_count": len(outcome.warnings),
