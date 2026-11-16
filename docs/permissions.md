@@ -48,6 +48,17 @@ No new permissions are added; the A/R actions (rules in `docs/ar-rules.md`) use 
 A payment with method `TRUST` is created by applying trust to an invoice and follows the trust
 permissions (`docs/trust-rules.md`), not these.
 
+## Intake actions
+
+No new permissions are added; the intake actions (rules in `docs/intake-rules.md`) use existing
+ones. Ethical walls hide a walled matter's prospect, parties and conflict hits from walled users.
+
+| Action | Permission | Roles |
+|--------|------------|-------|
+| Resolve a conflict hit as cleared | manage_conflicts | MANAGING_PARTNER, PARTNER, OF_COUNSEL |
+| Waive a conflict hit (consent recorded) | manage_conflicts | same |
+| Open the matter from an engaged prospect | open_close_matters | MANAGING_PARTNER, PARTNER, OF_COUNSEL |
+
 ## Reports
 
 No new permissions are added; the standard reports (`docs/reports.md`) use existing ones.
