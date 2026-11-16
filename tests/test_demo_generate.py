@@ -36,6 +36,12 @@ GENERATED_TABLES = (
     "matter_parties",
     "matter_team",
     "ethical_walls",
+    "matter_events",
+    "deadlines",
+    "deadline_verifications",
+    "deadline_changes",
+    "calendar_events",
+    "calendar_sync_log",
 )
 
 RATES = {
@@ -99,6 +105,20 @@ def test_row_counts(generated: Engine) -> None:
     assert _scalar(generated, "SELECT count(*) FROM clients") == 45
     assert _scalar(generated, "SELECT count(*) FROM matters") == 90
     assert _scalar(generated, "SELECT count(*) FROM bank_accounts") == 3
+
+
+def test_deadline_tables_are_filled(generated: Engine) -> None:
+    assert _scalar(generated, "SELECT count(*) FROM deadlines") == 155
+    assert _scalar(generated, "SELECT count(*) FROM deadlines WHERE status = 'COMPLETE'") == 122
+    assert _scalar(generated, "SELECT count(*) FROM matter_events WHERE event_type = 'TRIAL_DATE'") == 1
+    assert _scalar(generated, "SELECT count(*) FROM deadline_changes") == 1
+    assert _scalar(generated, "SELECT count(*) FROM calendar_events") >= 30
+    total = _scalar(
+        generated,
+        "SELECT (SELECT count(*) FROM deadlines) + (SELECT count(*) FROM matter_events) "
+        "+ (SELECT count(*) FROM calendar_events)",
+    )
+    assert _scalar(generated, "SELECT count(*) FROM calendar_sync_log") == total
 
 
 def test_matters_by_practice_area_and_arrangement(generated: Engine) -> None:
@@ -255,6 +275,12 @@ def test_second_anchor_generates(pg_admin_url: str) -> None:
         summary = generate(engine, seed=2026, anchor=date(2026, 11, 30))
         assert summary.counts["clients"] == 45
         assert summary.counts["matters"] == 90
+        assert summary.counts["deadlines"] == 155
+        assert summary.counts["calendar_sync_log"] == (
+            summary.counts["deadlines"]
+            + summary.counts["matter_events"]
+            + summary.counts["calendar_events"]
+        )
         latest = _scalar(engine, "SELECT max(opened_date) FROM matters")
         assert latest <= date(2026, 11, 30)
 
