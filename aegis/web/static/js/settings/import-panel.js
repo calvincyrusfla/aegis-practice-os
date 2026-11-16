@@ -8,13 +8,13 @@ import {
   commitState,
   countIssues,
   cutoverProblem,
+  defaultCutover,
   figureOf,
   formatFigure,
   importIdOf,
   isError,
   isZero,
   issueSummary,
-  lastDayOfPreviousMonth,
   matterLabel,
   missingFiles,
   rowDiffers,
@@ -77,19 +77,12 @@ function safeDate(iso) {
 export async function renderImportPanel(container, ctx) {
   let alive = true;
   const demo = Boolean(ctx.me?.is_demo);
-  let defaultCutover;
-  try {
-    defaultCutover = lastDayOfPreviousMonth(localIsoDate());
-  } catch {
-    defaultCutover = '';
-  }
-
   const state = {
     importId: '',
     status: '',
     files: [],
     issues: [],
-    cutover: defaultCutover,
+    cutover: defaultCutover(null, localIsoDate()),
     dryRunIssues: [],
     tieout: null,
     commitResult: null,
@@ -125,6 +118,8 @@ export async function renderImportPanel(container, ctx) {
     state.status = text(data?.status);
     state.files = Array.isArray(data?.files) ? data.files : [];
     state.issues = Array.isArray(data?.issues) ? data.issues : [];
+    // The control totals (balances.csv) are as of a date; the cutover has to match it.
+    state.cutover = defaultCutover(data?.balances_as_of, localIsoDate());
     state.dryRunIssues = [];
     state.tieout = null;
     state.commitResult = null;
@@ -599,21 +594,30 @@ export async function renderImportPanel(container, ctx) {
       return;
     }
     const banner = tieoutBanner(tieout);
+    // The result banner sits directly above the tie-out table (per matter, then the firm totals).
     dryRunResult.replaceChildren(
-      h(
-        'div',
-        { class: 'import__banner ' + (banner.ok ? 'import__banner--ok' : 'import__banner--bad'), role: 'status' },
-        h('strong', { class: 'import__banner-title' }, banner.title),
-        h('span', {}, banner.detail),
-      ),
       h(
         'div',
         { class: 'import__exports' },
         h('a', { class: 'button', href: tieoutHref(state.importId, 'csv'), download: '' }, 'Export CSV'),
         h('a', { class: 'button', href: tieoutHref(state.importId, 'pdf'), download: '' }, 'Export PDF'),
       ),
-      drawTotals(tieout.totals ?? {}),
+      h(
+        'div',
+        {
+          class: 'import__banner import__result ' + (banner.ok ? 'import__banner--ok' : 'import__banner--bad'),
+          role: 'status',
+        },
+        h('span', { class: 'import__banner-icon', 'aria-hidden': 'true' }, banner.ok ? '✓' : '✕'),
+        h(
+          'div',
+          { class: 'import__banner-text' },
+          h('strong', { class: 'import__banner-title' }, banner.title),
+          h('span', {}, banner.detail),
+        ),
+      ),
       drawMatters(Array.isArray(tieout.rows) ? tieout.rows : []),
+      drawTotals(tieout.totals ?? {}),
       drawCounts(Array.isArray(tieout.counts) ? tieout.counts : []),
       state.dryRunIssues.length > 0 ? drawIssues(state.dryRunIssues, 'Dry run issues') : '',
     );

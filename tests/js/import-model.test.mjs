@@ -7,6 +7,7 @@ import {
   commitState,
   countIssues,
   cutoverProblem,
+  defaultCutover,
   differingCount,
   figureOf,
   formatFigure,
@@ -98,6 +99,16 @@ test('cutover defaults to the last day of last month', () => {
   assert.throws(() => lastDayOfPreviousMonth('nope'), TypeError);
 });
 
+test('defaultCutover takes the control-totals date of the export', () => {
+  assert.equal(defaultCutover('2026-09-30', '2026-11-16'), '2026-09-30');
+  assert.equal(defaultCutover(' 2026-09-30 ', '2026-11-16'), '2026-09-30');
+  assert.equal(defaultCutover(null, '2026-11-16'), '2026-10-31');
+  assert.equal(defaultCutover(undefined, '2026-11-16'), '2026-10-31');
+  assert.equal(defaultCutover('', '2026-11-16'), '2026-10-31');
+  assert.equal(defaultCutover('2026-02-30', '2026-11-16'), '2026-10-31');
+  assert.equal(defaultCutover(null, 'nope'), '');
+});
+
 test('month-end checks', () => {
   assert.equal(isMonthEnd('2026-10-31'), true);
   assert.equal(isMonthEnd('2026-02-28'), true);
@@ -179,8 +190,11 @@ test('tieoutBanner', () => {
   assert.equal(tieoutBanner({ accepted: true }).ok, true);
   const bad = tieoutBanner({ accepted: false, rows: [badRow], counts: [] });
   assert.equal(bad.ok, false);
-  assert.equal(bad.title, 'Does not tie out');
+  assert.equal(bad.title, 'Does not tie out: 1 difference');
   assert.match(bad.detail, /1 figure differs/);
+  const worse = tieoutBanner({ accepted: false, rows: [badRow, badRow], counts: [{ file: 'slips', difference: 2 }] });
+  assert.equal(worse.title, 'Does not tie out: 3 differences');
+  assert.equal(tieoutBanner({ accepted: false, rows: [okRow], counts: [] }).title, 'Does not tie out');
   assert.equal(tieoutBanner(null).ok, false);
 });
 
