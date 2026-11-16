@@ -90,6 +90,26 @@ test('open hits, score text and the matter of a hit', () => {
   assert.equal(hitMatterText({}), 'No matter');
 });
 
+test('a hit on a current client with no matter shows the open matter count', () => {
+  assert.equal(
+    hitMatterText({ client_name: 'Acme', open_matter_count: 3 }),
+    'Current client · 3 open matters',
+  );
+  assert.equal(hitMatterText({ client_name: 'Acme', open_matter_count: 1 }), 'Current client · 1 open matter');
+  assert.equal(hitMatterText({ client_name: 'Acme', open_matter_count: 0 }), 'Current client · 0 open matters');
+  assert.equal(
+    hitMatterText({ matter_number: '2026-0001-001', client_name: 'Acme', open_matter_count: 3 }),
+    '2026-0001-001 (Acme)',
+  );
+  assert.equal(hitMatterText({ hidden: true, open_matter_count: 3 }), HIDDEN_MATTER_TEXT);
+});
+
+test('the prospect payload sends the contact name', () => {
+  const body = prospectPayload({ kind: 'ORGANIZATION', name: 'Acme', contact_name: ' Ann Lee ' });
+  assert.equal(body.contact_name, 'Ann Lee');
+  assert.equal(prospectPayload({ kind: 'PERSON', name: 'Bo' }).contact_name, null);
+});
+
 test('a current client on the other side can only be waived', () => {
   assert.deepEqual(resolutionOptions({ kind: 'CURRENT_CLIENT_ADVERSE' }), ['WAIVED']);
   assert.deepEqual(resolutionOptions({ kind: 'NAME_SIMILAR' }), ['CLEARED', 'WAIVED']);
