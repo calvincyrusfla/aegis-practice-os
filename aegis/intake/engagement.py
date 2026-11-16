@@ -91,6 +91,19 @@ class EngagementLetter:
     retainer_amount: Decimal | None = None
     payment_terms_days: int = 30
     demo: bool = False
+    # The person who signs for the client (an organization's contact); None means the client itself.
+    signer_name: str | None = None
+
+
+def _addressee(letter_: EngagementLetter) -> str:
+    return letter_.signer_name or letter_.client_name
+
+
+def _signer_line(letter_: EngagementLetter) -> str:
+    signer = letter_.signer_name
+    if not signer or signer == letter_.client_name:
+        return letter_.client_name
+    return f"{signer}, for {letter_.client_name}"
 
 
 def _percent_text(value: Decimal) -> str:
@@ -214,7 +227,7 @@ def _signature_table(letter_: EngagementLetter) -> Table:
     left = [
         _p("Client", _LABEL), Spacer(1, 30),
         _p("______________________________", _BODY),
-        _p(letter_.client_name, _BODY),
+        _p(_signer_line(letter_), _BODY),
         _p("Date: ____________________", _BODY),
     ]
     right = [
@@ -239,7 +252,7 @@ def _story(letter_: EngagementLetter) -> list[Any]:
         Spacer(1, 10),
         Paragraph(f"<b>Re: Engagement letter - {_esc(letter_.matter_title)}</b>", _BODY),
         Spacer(1, 8),
-        _p(f"Dear {letter_.client_name}:", _BODY),
+        _p(f"Dear {_addressee(letter_)},", _BODY),
         Spacer(1, 6),
         _p(f"Thank you for choosing {letter_.firm_name} to help you. This letter explains what we will do, "
            "how we will charge for it, and how we will work together. Please read it carefully, and call "

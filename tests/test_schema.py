@@ -113,7 +113,7 @@ def test_upgrade_downgrade_upgrade(pg_admin_url: str) -> None:
                     ).scalar_one()
                     assert present is not None
                     head = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-                    assert head == "0012_intake"
+                    assert head == "0013_prospect_contact"
             finally:
                 engine.dispose()
             command.downgrade(alembic_config(url), "0007_trust_reconciliation")

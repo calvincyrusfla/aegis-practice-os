@@ -254,6 +254,63 @@ def test_walled_hit_is_hidden(world: Engine, sign_in: Callable[[str | None], Tes
             conn.execute(text("DELETE FROM ethical_walls WHERE reason = 'API test'"))
 
 
+def test_contact_name_and_current_client_hit(
+    world: Engine, sign_in: Callable[[str | None], TestClient]
+) -> None:
+    client = sign_in("MANAGING_PARTNER")
+    pid = _new(client, world, "Corvane Freight LLC", contact_name="Dana Mercer")
+    base = f"/api/intake/prospects/{pid}"
+    assert _ok(client.get(base))["contact_name"] == "Dana Mercer"
+    assert _ok(client.patch(base, json={"contact_name": " Dana Mercer "}))["contact_name"] == "Dana Mercer"
+
+    with world.begin() as conn:
+        conn.execute(text("SELECT set_config('app.reason', 'API test setup', true)"))
+        current = conn.execute(
+            text(
+                "SELECT c.client_id, c.firm_id, c.legal_name, count(*) AS open_matters FROM clients c "
+                "JOIN matters m ON m.client_id = c.client_id "
+                "WHERE m.status IN ('OPEN', 'PENDING_SETTLEMENT', 'STAYED') "
+                "GROUP BY c.client_id, c.firm_id, c.legal_name ORDER BY c.legal_name LIMIT 1"
+            )
+        ).one()
+        search_id = conn.execute(
+            text(
+                "INSERT INTO conflict_searches (firm_id, prospect_id, run_by, hit_count) "
+                "VALUES (:f, :p, :u, 1) RETURNING search_id"
+            ),
+            {"f": current.firm_id, "p": pid, "u": _user_id(world, "Eleanor Vance")},
+        ).scalar_one()
+        conn.execute(
+            text(
+                "INSERT INTO conflict_hits (firm_id, search_id, searched_name, matched_name, "
+                "matched_client_id, kind, score) VALUES (:f, :s, 'Corvane Freight LLC', :n, :c, "
+                "'CURRENT_CLIENT_ADVERSE', 1.000)"
+            ),
+            {"f": current.firm_id, "s": search_id, "n": current.legal_name, "c": current.client_id},
+        )
+    hit = _ok(client.get(f"{base}/conflict-search"))["hits"][0]
+    assert hit["client_name"] == current.legal_name
+    assert hit["open_matter_count"] == current.open_matters
+    assert hit["matter_number"] is None and hit["hidden"] is False
+
+    # A real search covers the names; the letter goes to the contact person.
+    search = _ok(client.post(f"{base}/conflict-search"))
+    for h in search["hits"]:
+        _ok(
+            client.post(
+                f"/api/intake/hits/{h['hit_id']}/resolve",
+                json={
+                    "resolution": "WAIVED",
+                    "reason": "Informed consent obtained",
+                    "consent_by": "Client counsel",
+                    "consent_on": "2026-11-10",
+                },
+            )
+        )
+    _ok(client.post(f"{base}/engagement"))
+    assert _ok(client.get(f"{base}/engagement"))["signer_name"] == "Dana Mercer"
+
+
 def test_permissions(world: Engine, sign_in: Callable[[str | None], TestClient]) -> None:
     associate = sign_in("ASSOCIATE")
     denied = associate.post("/api/intake/prospects", json={"kind": "PERSON", "name": "Nobody Here"})

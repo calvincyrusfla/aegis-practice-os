@@ -78,7 +78,12 @@ presumed to be the same party until a lawyer obtains consent.
 
 **Rule 5. Searches are kept, and a changed intake needs a new search.**
 Each run is stored with its search terms, who ran it and when. Adding a party or a name
-after the last search requires a new search before the letter is sent.
+after the last search requires a new search before the letter is sent. The check is by
+coverage of names, not by status: Aegis sends the letter only when the latest search's
+stored terms include every current normalized name and alias of the prospect and of each
+of its parties, whatever the prospect's status says. Removing a party leaves nothing
+unsearched, so it does not need a new search. The contact person who signs for an
+organization is not a searched name.
 *Reason:* the record shows exactly what was checked, and a name that was never searched is
 the same as no search.
 
