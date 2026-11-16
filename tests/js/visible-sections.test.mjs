@@ -5,11 +5,29 @@ import { SECTIONS, visibleSections } from '../../aegis/web/static/js/app.js';
 
 const ids = (sections) => sections.map((section) => section.id);
 
-test('SECTIONS lists Time review between Time and Matters', () => {
-  assert.deepEqual(ids(SECTIONS), ['my-day', 'time', 'review', 'matters', 'billing', 'trust', 'reports', 'settings']);
+test('SECTIONS lists Time review between Time and Matters, and Intake after Matters', () => {
+  assert.deepEqual(ids(SECTIONS), [
+    'my-day',
+    'time',
+    'review',
+    'matters',
+    'intake',
+    'billing',
+    'trust',
+    'reports',
+    'settings',
+  ]);
   const review = SECTIONS.find((section) => section.id === 'review');
   assert.equal(review.label, 'Time review');
   assert.deepEqual(review.anyOf, ['record_time']);
+});
+
+test('Intake needs manage_conflicts or open_close_matters', () => {
+  const intake = SECTIONS.find((section) => section.id === 'intake');
+  assert.equal(intake.label, 'Intake');
+  assert.deepEqual(intake.anyOf, ['manage_conflicts', 'open_close_matters']);
+  assert.deepEqual(ids(visibleSections(['manage_conflicts'])), ['intake']);
+  assert.deepEqual(ids(visibleSections(['open_close_matters'])), ['intake']);
 });
 
 test('Reports needs run_reports', () => {
@@ -28,7 +46,16 @@ test('visibleSections follows each permission', () => {
   assert.deepEqual(ids(visibleSections(['review_prebills', 'view_trust'])), ['billing', 'trust']);
   assert.deepEqual(ids(visibleSections(['reset_demo'])), ['settings']);
   assert.deepEqual(
-    ids(visibleSections(['record_time', 'review_prebills', 'view_trust', 'run_reports', 'manage_firm_settings'])),
+    ids(
+      visibleSections([
+        'record_time',
+        'manage_conflicts',
+        'review_prebills',
+        'view_trust',
+        'run_reports',
+        'manage_firm_settings',
+      ]),
+    ),
     ids(SECTIONS),
   );
 });
