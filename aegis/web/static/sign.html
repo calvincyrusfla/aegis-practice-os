@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sign document</title>
+    <link rel="stylesheet" href="/css/tokens.css">
+    <link rel="stylesheet" href="/css/sign.css">
+    <script type="module" src="/js/sign.js"></script>
+  </head>
+  <body>
+    <div id="demo-banner" class="banner" role="status" hidden></div>
+    <main class="sign" id="sign">
+      <p class="firm" id="firm"></p>
+      <h1 id="doc-title">Loading…</h1>
+      <p class="muted" id="message" role="status"></p>
+      <section id="viewer-section" hidden>
+        <iframe id="viewer" class="viewer" title="Document to sign"></iframe>
+        <p><a id="download" href="#" download>Download the PDF</a></p>
+      </section>
+      <form id="actions" class="actions" hidden>
+        <label for="signer-name">Type your full name to sign</label>
+        <input id="signer-name" name="signer_name" type="text" autocomplete="name">
+        <p class="error" id="name-error" role="alert"></p>
+        <div class="buttons">
+          <button type="submit" id="sign-btn" class="primary">Sign</button>
+          <button type="button" id="decline-btn" class="secondary">Decline</button>
+        </div>
+        <div id="decline-box" hidden>
+          <label for="decline-reason">Reason for declining</label>
+          <textarea id="decline-reason" rows="3"></textarea>
+          <p class="error" id="reason-error" role="alert"></p>
+          <div class="buttons">
+            <button type="button" id="decline-confirm" class="danger">Confirm decline</button>
+            <button type="button" id="decline-cancel" class="secondary">Cancel</button>
+          </div>
+        </div>
+      </form>
+    </main>
+    <noscript>This page needs JavaScript turned on.</noscript>
+  </body>
+</html>
