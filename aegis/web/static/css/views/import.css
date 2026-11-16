@@ -45,8 +45,18 @@
   margin-top: 0;
 }
 
-.import__live:empty {
-  display: none;
+/* The live region is for screen readers only; results are shown where they belong (the
+   tie-out banner sits above the tie-out table), not as loose text at the top of the page. */
+.import__live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .import__drop {
@@ -199,6 +209,39 @@
 
 .import__banner-title {
   font-size: 1.1em;
+}
+
+/* The dry-run result: a prominent banner with an icon, directly above the tie-out table. */
+.import__result {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  margin: var(--space-4) 0 0;
+}
+
+.import__result .import__banner-title {
+  font-size: var(--font-size-large);
+}
+
+.import__banner-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  font-size: var(--font-size-large);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.import__banner-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
 }
 
 .import__table .import__diff {

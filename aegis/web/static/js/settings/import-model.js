@@ -139,6 +139,20 @@ export function isMonthEnd(value) {
   return parts.day === last;
 }
 
+/**
+ * The cutover to offer after an upload: the control-totals date of the export (balances_as_of
+ * from the API) when it is a real date, else the last day of the month before today; '' when
+ * neither is known.
+ */
+export function defaultCutover(balancesAsOf, today) {
+  if (parseIso(balancesAsOf)) return text(balancesAsOf).trim();
+  try {
+    return lastDayOfPreviousMonth(today);
+  } catch {
+    return '';
+  }
+}
+
 /** A message for a cutover the dry run would refuse, or '' when it is fine. */
 export function cutoverProblem(value) {
   if (!text(value).trim()) return 'Choose the cutover date.';
@@ -264,7 +278,7 @@ export function tieoutBanner(tieout) {
   const n = differingCount(tieout);
   return {
     ok: false,
-    title: 'Does not tie out',
+    title: n > 0 ? 'Does not tie out: ' + plural(n, 'difference') : 'Does not tie out',
     detail: n > 0 ? n + (n === 1 ? ' figure differs' : ' figures differ') + ' from Timeslips.' : 'The tie-out was not accepted.',
   };
 }
