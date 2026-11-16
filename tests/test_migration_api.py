@@ -109,6 +109,7 @@ def test_upload_dry_run_and_tieout_exports(world: Engine, sign_in: Callable[[str
     body = _ok(client.post(f"{BASE}/imports", files=_archive("sample.zip", archive)))
     assert body["status"] == "STAGED"
     assert body["error_count"] == 0
+    assert body["balances_as_of"] == CUTOVER.isoformat()
     assert {f["name"] for f in body["files"]} == set(FILENAMES)
     assert all(len(f["sha256"]) == 64 and f["rows"] >= 0 for f in body["files"])
     slips = next(f for f in body["files"] if f["name"] == "slips.csv")
@@ -118,6 +119,7 @@ def test_upload_dry_run_and_tieout_exports(world: Engine, sign_in: Callable[[str
     current = _ok(client.get(f"{BASE}/imports/current"))
     assert current["import_id"] == import_id and current["status"] == "STAGED"
     assert current["tieout"] is None
+    assert current["balances_as_of"] == CUTOVER.isoformat()
     assert set(current["counts"]) == set(FILENAMES)
 
     missing = client.get(f"{BASE}/imports/{import_id}/tieout.csv")

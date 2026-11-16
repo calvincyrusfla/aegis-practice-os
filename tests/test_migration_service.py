@@ -21,7 +21,12 @@ from sqlalchemy.orm import Session
 from aegis.auth.permissions import ROLE_PERMISSIONS, Permission
 from aegis.errors import AegisError, PermissionDenied
 from aegis.migration.samples import CUTOVER, build_sample
-from aegis.migration.service import SANDBOX_FIRM_NAME, TimeslipsImportService, cutover_issues
+from aegis.migration.service import (
+    SANDBOX_FIRM_NAME,
+    TimeslipsImportService,
+    balances_as_of,
+    cutover_issues,
+)
 from aegis.migration.timeslips import parse_export
 from aegis.tenancy import firm_session
 from aegis.web.session import SessionUser
@@ -134,6 +139,29 @@ def test_cutover_checks_without_a_database() -> None:
     assert all(i.row and i.row >= 2 and i.severity == "error" for i in early)
 
 
+def with_first_balance_dated(files: dict[str, str], day: date) -> dict[str, str]:
+    """The sample with the first row of balances.csv moved to another as-of date."""
+    reader = csv.DictReader(io.StringIO(files["balances.csv"], newline=""))
+    fields = list(reader.fieldnames or [])
+    buffer = io.StringIO(newline="")
+    writer = csv.DictWriter(buffer, fieldnames=fields, lineterminator="\n")
+    writer.writeheader()
+    for index, row in enumerate(reader):
+        if index == 0:
+            row["As Of Date"] = day.strftime("%m/%d/%Y")
+        writer.writerow(row)
+    return {**files, "balances.csv": buffer.getvalue()}
+
+
+def test_balances_as_of_is_the_one_shared_date() -> None:
+    sample = build_sample(7)
+    assert balances_as_of(parse_export(encoded(sample))) == CUTOVER
+    mixed = with_first_balance_dated(sample, EARLY_CUTOVER)
+    assert balances_as_of(parse_export(encoded(mixed))) is None
+    without = {k: v for k, v in sample.items() if k != "balances.csv"}
+    assert balances_as_of(parse_export(encoded(without))) is None
+
+
 def test_permission_is_required() -> None:
     firm = Firm(uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), uuid.uuid4())
     service = TimeslipsImportService(cast(Session, None), session_user(firm, "ASSOCIATE"))
@@ -150,6 +178,7 @@ def test_stage_keeps_files_and_replaces_the_unfinished_import(db_session: Sessio
     first = service.stage(files)
     assert first.status == "STAGED"
     assert not first.errors
+    assert first.balances_as_of == CUTOVER
     stored = _one(
         db_session, "SELECT count(*) FROM timeslips_import_files WHERE import_id = :i", i=first.import_id
     )
