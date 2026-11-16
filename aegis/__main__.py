@@ -1,4 +1,4 @@
-"""Command line entry point: `python -m aegis serve` and `python -m aegis migrate`."""
+"""Command line entry point: `python -m aegis serve`, `migrate`, `demo reset` and `migration sample`."""
 
 from __future__ import annotations
 
@@ -50,6 +50,14 @@ def _demo_reset(settings: Settings, seed: int, anchor: date | None) -> int:
     return 0
 
 
+def _migration_sample(directory: str, seed: int, with_errors: bool) -> int:
+    from aegis.migration.samples import write_sample
+
+    paths = write_sample(directory, seed, with_errors)
+    print(f"Wrote {len(paths)} Timeslips sample files to {directory}.")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m aegis", description="Aegis Practice OS server.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -64,7 +72,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     demo_reset.add_argument(
         "--anchor", type=_iso_date, default=None, help="Anchor date YYYY-MM-DD (default today, New York)."
     )
+    migration = commands.add_parser("migration", help="Timeslips migration commands.")
+    migration_commands = migration.add_subparsers(dest="migration_command", required=True)
+    sample = migration_commands.add_parser("sample", help="Write synthetic Timeslips export files.")
+    sample.add_argument("directory", help="Folder to write the CSV files into.")
+    sample.add_argument("--seed", type=int, default=2026, help="Generator seed (default 2026).")
+    sample.add_argument("--with-errors", action="store_true", help="Add a few documented bad rows.")
     args = parser.parse_args(argv)
+
+    if args.command == "migration":
+        return _migration_sample(args.directory, args.seed, args.with_errors)
 
     try:
         settings = load_settings()
