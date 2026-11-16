@@ -37,6 +37,7 @@ __all__ = [
     "PRODUCTIVITY_COLUMNS",
     "TIME_DETAIL_COLUMNS",
     "TIME_SUMMARY_COLUMNS",
+    "time_summary_columns",
     "firm_work_days",
     "productivity",
     "standard_rate_rules",
@@ -64,15 +65,25 @@ TIME_DETAIL_COLUMNS: tuple[Column, ...] = (
     Column("status", "Status", "text"),
 )
 
+GROUP_LABELS = {
+    "timekeeper": "Timekeeper",
+    "client": "Client",
+    "matter": "Matter",
+    "practice_area": "Practice area",
+}
+
+# The value columns; time_summary puts a group_label column, named after the grouping, in front.
 TIME_SUMMARY_COLUMNS: tuple[Column, ...] = (
-    Column("group_key", "Group", "text"),
-    Column("group_label", "Name", "text"),
     Column("worked_minutes", "Worked", "hours"),
     Column("billable_minutes", "Billable", "hours"),
     Column("non_billable_minutes", "Non-billable", "hours"),
     Column("standard_value", "Value at standard rate", "money"),
     Column("billed_value", "Value at billed rate", "money"),
 )
+
+
+def time_summary_columns(group_by: str) -> tuple[Column, ...]:
+    return (Column("group_label", GROUP_LABELS[group_by], "text"), *TIME_SUMMARY_COLUMNS)
 
 PRODUCTIVITY_COLUMNS: tuple[Column, ...] = (
     Column("timekeeper", "Timekeeper", "text"),
@@ -82,7 +93,7 @@ PRODUCTIVITY_COLUMNS: tuple[Column, ...] = (
     Column("billable_hours", "Billable", "hours"),
     Column("billable_pct", "Billable %", "percent"),
     Column("target_pct", "% of target", "percent"),
-    Column("avg_days_to_release", "Avg days to release", "count"),
+    Column("avg_days_to_release", "Avg days to release", "decimal"),
 )
 
 _OWN_TIME_NOTE = "Only your own time is shown."
@@ -445,7 +456,7 @@ def time_summary(session: Session, user: SessionUser, filters: ReportFilters) ->
         key="time_summary",
         title="Time summary",
         filters=filters,
-        columns=TIME_SUMMARY_COLUMNS,
+        columns=time_summary_columns(group_by),
         rows=rows,
         totals=totals,
         notes=_notes(user),

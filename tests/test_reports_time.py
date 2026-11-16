@@ -247,7 +247,9 @@ def test_time_summary_totals_match_detail_and_sql(world: dict[str, Any], group_b
     with _as(world, PARTNER) as (session, user):
         result = time_summary(session, user, filters)
         detail = time_detail(session, user, OCTOBER)
-    assert result.columns == TIME_SUMMARY_COLUMNS
+    assert result.columns[1:] == TIME_SUMMARY_COLUMNS
+    assert result.columns[0].key == "group_label"
+    assert "group_key" not in {c.key for c in result.columns}
     _count, worked, billable, amount, standard = _sql_totals(world, PARTNER)
     totals = _totals(result)
     assert set(totals) == {

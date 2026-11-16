@@ -15,11 +15,12 @@ from uuid import UUID
 
 from aegis.core.money import format_usd, to_money
 
-ColumnKind = Literal["text", "date", "money", "hours", "minutes", "percent", "count"]
+ColumnKind = Literal["text", "date", "money", "hours", "minutes", "percent", "count", "decimal"]
 Align = Literal["left", "right"]
 
-_RIGHT_KINDS: frozenset[str] = frozenset({"money", "hours", "minutes", "percent", "count"})
+_RIGHT_KINDS: frozenset[str] = frozenset({"money", "hours", "minutes", "percent", "count", "decimal"})
 HOURS_QUANTUM = Decimal("0.01")
+DECIMAL_QUANTUM = Decimal("0.1")
 PERCENT_QUANTUM = Decimal("0.1")
 
 
@@ -146,6 +147,13 @@ def _percent(value: object) -> Decimal:
     return Decimal(value).quantize(PERCENT_QUANTUM, rounding=ROUND_HALF_UP)
 
 
+def _decimal(value: object) -> Decimal:
+    _reject_float(value)
+    if not isinstance(value, Decimal | int) or isinstance(value, bool):
+        raise TypeError(f"A decimal column needs Decimal or int, not {type(value).__name__}")
+    return Decimal(value).quantize(DECIMAL_QUANTUM, rounding=ROUND_HALF_UP)
+
+
 def _count(value: object) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
         raise TypeError("A count must be a whole number")
@@ -181,6 +189,8 @@ def format_cell(column: Column, value: object) -> str:
         return f"{_hours(column, value):f}"
     if kind == "percent":
         return f"{_percent(value):f}%"
+    if kind == "decimal":
+        return f"{_decimal(value):,}"
     if kind == "count":
         return f"{_count(value):,}"
     if kind == "date":
@@ -200,6 +210,8 @@ def raw_cell(column: Column, value: object) -> str:
         return f"{_hours(column, value):f}"
     if kind == "percent":
         return f"{_percent(value):f}"
+    if kind == "decimal":
+        return f"{_decimal(value):f}"
     if kind == "count":
         return str(_count(value))
     if kind == "date":
