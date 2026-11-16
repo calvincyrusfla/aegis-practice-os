@@ -27,6 +27,7 @@ from typing import Any
 
 from sqlalchemy import Engine, text
 
+from aegis.accounting.sync import AccountingSyncService
 from aegis.demo.ar_history import build_ar_history, write_ar_history
 from aegis.demo.billing_current import (
     build_current_run,
@@ -37,12 +38,14 @@ from aegis.demo.billing_current import (
 from aegis.demo.billing_history import build_billing_history, write_billing_history
 from aegis.demo.billing_setup_data import build_billing_setup, write_billing_setup
 from aegis.demo.clients import build_clients
-from aegis.demo.dates import DemoCalendar, default_anchor
-from aegis.demo.people import build_people
+from aegis.demo.dates import DemoCalendar, add_months, default_anchor, local_instant
+from aegis.demo.people import PeopleData, build_people
 from aegis.demo.time_data import build_time, write_time
 from aegis.demo.trust_history import build_trust_history, write_trust_history
 from aegis.demo.trust_recon_history import build_trust_recon_history, write_trust_recon_history
 from aegis.models import metadata
+from aegis.tenancy import firm_session
+from aegis.web.session import load_session_user
 
 DEFAULT_SEED = 2026
 GENERATOR_VERSION = 1
@@ -60,6 +63,28 @@ def _insert(connection: Any, counts: dict[str, int], table: str, rows: list[dict
     if rows:
         connection.execute(metadata.tables[table].insert(), rows)
     counts[table] = len(rows)
+
+
+def _post_past_months(engine: Engine, people: PeopleData, calendar: DemoCalendar) -> int:
+    """Post the simulated QBO summary journal of every month H..M2, as the bookkeeper.
+
+    Victor Lund (BOOKKEEPER) holds view_firm_financials, so he posts; no fallback is needed.
+    Each post is dated the 12th of the next month at 17:00 firm-local time. M1 and M0 stay open.
+    """
+    victor_id = people.user_ids["VL"]
+    posted = 0
+    with firm_session(engine, people.firm_id, victor_id) as session:
+        user = load_session_user(session, victor_id, people.firm_id, True)
+        if user is None:
+            raise RuntimeError("The demo bookkeeper could not be loaded")
+        service = AccountingSyncService(session, user)
+        month = calendar.H
+        while month <= calendar.M2:
+            when = local_instant(add_months(month, 1).replace(day=12), 17, 0)
+            service.post("QBO", month.year, month.month, posted_at=when)
+            posted += 1
+            month = add_months(month, 1)
+    return posted
 
 
 def generate(engine: Engine, seed: int = DEFAULT_SEED, anchor: date | None = None) -> GenerationSummary:
@@ -114,4 +139,5 @@ def generate(engine: Engine, seed: int = DEFAULT_SEED, anchor: date | None = Non
         write_trust_recon_history(connection, counts, trust_recon)
         # Last: the database refuses writes dated in a locked period.
         write_period_locks(connection, counts, period_locks)
+    counts["accounting_sync_runs"] = _post_past_months(engine, people, calendar)
     return GenerationSummary(seed=seed, anchor=anchor, counts=counts)

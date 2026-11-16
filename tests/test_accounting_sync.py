@@ -23,9 +23,12 @@ from aegis.accounting.journal import (
     CLIENT_TRUST_LIABILITY,
     EXPENSE_RECOVERIES,
     FEE_INCOME,
+    InvoiceIssued,
+    MonthInputs,
     TrustAccount,
     TrustMovement,
     TrustTransfer,
+    build_journal,
 )
 from aegis.accounting.sync import AccountingSyncService, _movement, _pair_transfers, month_bounds
 from aegis.auth.permissions import Permission
@@ -167,7 +170,9 @@ def _net(lines: Any, code: str) -> Decimal:
 
 
 def test_preview_writes_nothing(demo: Demo) -> None:
-    month = demo.calendar.M2
+    month = demo.calendar.M1
+    runs_before = _scalar(demo.engine, "SELECT count(*) FROM accounting_sync_runs")
+    accounts_before = _scalar(demo.engine, "SELECT count(*) FROM accounting_accounts")
     with firm_session(demo.engine, demo.firm_id, demo.user_id) as session:
         preview = AccountingSyncService(session, _user(demo.firm_id, demo.user_id)).preview(
             "qbo", month.year, month.month
@@ -176,8 +181,8 @@ def test_preview_writes_nothing(demo: Demo) -> None:
     assert (preview.period_start, preview.period_end) == (month, month_end(month))
     assert preview.lines
     assert preview.total_debits == preview.total_credits > 0
-    assert _scalar(demo.engine, "SELECT count(*) FROM accounting_sync_runs") == 0
-    assert _scalar(demo.engine, "SELECT count(*) FROM accounting_accounts") == 0
+    assert _scalar(demo.engine, "SELECT count(*) FROM accounting_sync_runs") == runs_before
+    assert _scalar(demo.engine, "SELECT count(*) FROM accounting_accounts") == accounts_before
 
 
 def test_invalid_target(demo: Demo) -> None:
@@ -188,8 +193,7 @@ def test_invalid_target(demo: Demo) -> None:
 
 
 def test_a_month_has_income_and_cash_lines(demo: Demo) -> None:
-    """Fee income is the invoices' total less their expenses: write-downs lower it."""
-    checked_adjustments = False
+    """Fee income is the invoices' total less their expenses: write-downs, if any, lower it."""
     for month in _months(demo.calendar):
         end = month_end(month)
         with firm_session(demo.engine, demo.firm_id, demo.user_id) as session:
@@ -208,8 +212,6 @@ def test_a_month_has_income_and_cash_lines(demo: Demo) -> None:
         fees = sum((row[1] for row in invoices), ZERO)
         expenses = sum((row[2] for row in invoices), ZERO)
         total = sum((row[3] for row in invoices), ZERO)
-        if any(row[4] != 0 for row in invoices):
-            checked_adjustments = True
         assert sum((i.total for i in inputs.invoices), ZERO) == total
         assert -_net(preview.lines, FEE_INCOME) == fees, month
         assert -_net(preview.lines, EXPENSE_RECOVERIES) == expenses, month
@@ -221,7 +223,20 @@ def test_a_month_has_income_and_cash_lines(demo: Demo) -> None:
         for area, area_fees, *_ in invoices:
             assert by_area.get(area, ZERO) == area_fees, (month, area)
         assert preview.total_debits == preview.total_credits
-    assert checked_adjustments, "no checked month has an invoice with write-downs"
+
+
+def test_invoice_adjustments_lower_fee_income() -> None:
+    """A constructed invoice with a write-down: fee income is fees plus the (negative) adjustments."""
+    inputs = MonthInputs(
+        period_start=date(2026, 1, 1),
+        period_end=date(2026, 1, 31),
+        invoices=[InvoiceIssued(Decimal("1000.00"), Decimal("200.00"), "Litigation", Decimal("-150.00"))],
+    )
+    lines = build_journal(inputs)
+    assert _net(lines, ACCOUNTS_RECEIVABLE) == Decimal("1050.00")
+    assert -_net(lines, FEE_INCOME) == Decimal("850.00")
+    assert -_net(lines, EXPENSE_RECOVERIES) == Decimal("200.00")
+    assert sum((line.debit for line in lines), ZERO) == sum((line.credit for line in lines), ZERO)
 
 
 def test_post_every_month_ties_out(demo: Demo) -> None:
@@ -230,8 +245,18 @@ def test_post_every_month_ties_out(demo: Demo) -> None:
     assert len(months) == 18
     for month in months:
         end = month_end(month)
-        with firm_session(demo.engine, demo.firm_id, demo.user_id) as session:
-            run_id = AccountingSyncService(session, user).post("QBO", month.year, month.month)
+        # The demo arrives with H..M2 posted; M1 is the month still open.
+        found = _rows(
+            demo.engine,
+            "SELECT run_id FROM accounting_sync_runs WHERE target = 'QBO' AND period_end = :e",
+            {"e": end},
+        )
+        assert bool(found) == (month < demo.calendar.M1), month
+        if found:
+            run_id = found[0][0]
+        else:
+            with firm_session(demo.engine, demo.firm_id, demo.user_id) as session:
+                run_id = AccountingSyncService(session, user).post("QBO", month.year, month.month)
         run = _rows(
             demo.engine,
             "SELECT status, total_debits, total_credits, period_start, period_end, posted_at IS NOT NULL"

@@ -524,8 +524,11 @@ class AccountingSyncService:
             )
         ).scalar_one_or_none()
 
-    def post(self, target: str, year: int, month: int) -> UUID:
-        """Record the simulated post of the month's journal. Returns the run id."""
+    def post(self, target: str, year: int, month: int, *, posted_at: datetime | None = None) -> UUID:
+        """Record the simulated post of the month's journal. Returns the run id.
+
+        ``posted_at`` dates the post (the demo uses it); it defaults to now.
+        """
         self._need()
         journal = self._journal(target, year, month)
         if self._posted_run(journal.target, journal.period_end) is not None:
@@ -566,7 +569,7 @@ class AccountingSyncService:
             )
             self.session.flush()
             run.status = "POSTED"
-            run.posted_at = datetime.now(UTC)
+            run.posted_at = posted_at if posted_at is not None else datetime.now(UTC)
             return run.run_id
 
         return self._write(f"Posted the {journal.target} summary journal of {year}-{month:02d}", action)
