@@ -14,6 +14,7 @@ normal posting path would hold large disbursements), the way ``aegis.demo.trust_
 from __future__ import annotations
 
 import calendar
+import json
 import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time, timedelta
@@ -626,8 +627,8 @@ class _Writer:
 
     def trust_and_payments(self) -> None:
         trust_account = self.settings.trust_bank_account_id
-        entries: list[Row] = []
-        clearances: list[Row] = []
+        rows: list[Row] = []
+        planned: list[tuple[_Posting, uuid.UUID, bool]] = []
         payments: list[Row] = []
         applications: list[Row] = []
         balances: dict[str, tuple[Decimal, datetime, int]] = {}
@@ -647,44 +648,60 @@ class _Writer:
             created_at = posted + timedelta(seconds=count)
             deposit = txn.kind.lower() == "deposit"
             cleared_at = self._start_of_day(txn.txn_date + timedelta(days=1)) if deposit else None
-            entry_id = uuid7()
-            entries.append(
+            rows.append(
                 {
-                    "entry_id": entry_id,
-                    "firm_id": self.firm_id,
-                    "matter_id": matter_id,
-                    "client_id": client_id,
-                    "bank_account_id": trust_account,
+                    "matter_id": str(matter_id),
                     "entry_type": _ENTRY_TYPES[txn.kind.lower()],
-                    "amount": posting.amount,
-                    "running_balance": posting.running,
-                    "transaction_date": txn.txn_date,
-                    "cleared_at": cleared_at,
+                    "amount": str(posting.amount),
+                    "transaction_date": txn.txn_date.isoformat(),
                     "payment_method": self._method(txn),
                     "reference_number": _none(txn.reference),
                     "payor_payee": _none(txn.party),
                     "memo": txn.memo or f"Imported from Timeslips trust transaction {txn.transaction_id}",
-                    "reverses_entry_id": None,
-                    "created_by": self.user_id,
-                    "created_at": created_at,
+                    "cleared_at": cleared_at.isoformat() if cleared_at else None,
+                    "created_at": created_at.isoformat(),
                 }
             )
-            self._map("trust_ledger_entries", entry_id, "trust.csv", posting.row, txn.transaction_id)
+            planned.append((posting, client_id, deposit))
             first_row = balances[txn.matter][2] if txn.matter in balances else posting.row
             balances[txn.matter] = (posting.running, created_at, first_row)
-            if deposit:
-                clearance_id = uuid7()
-                clearances.append(
-                    {
-                        "clearance_id": clearance_id,
-                        "firm_id": self.firm_id,
-                        "entry_id": entry_id,
-                        "cleared_at": cleared_at,
-                        "cleared_by": self.user_id,
-                    }
-                )
+
+        entry_ids: list[uuid.UUID] = []
+        if rows:
+            entry_ids = [
+                uuid.UUID(str(value))
+                for value in self.session.execute(
+                    text("SELECT * FROM aegis_trust_import_history(:bank, CAST(:rows AS jsonb))"),
+                    {"bank": trust_account, "rows": json.dumps(rows)},
+                ).scalars()
+            ]
+            if len(entry_ids) != len(rows):
+                raise ValueError("The trust posting function returned the wrong number of entries")
+        self.result.counts["trust_ledger_entries"] += len(entry_ids)
+        clearance_ids: dict[uuid.UUID, uuid.UUID] = {}
+        if entry_ids:
+            clearance_ids = {
+                uuid.UUID(str(entry)): uuid.UUID(str(clearance))
+                for entry, clearance in self.session.execute(
+                    text(
+                        "SELECT entry_id, clearance_id FROM trust_deposit_clearances "
+                        "WHERE firm_id = :firm AND entry_id = ANY(CAST(:ids AS uuid[]))"
+                    ),
+                    {"firm": self.firm_id, "ids": [str(e) for e in entry_ids]},
+                ).tuples()
+            }
+        self.result.counts["trust_deposit_clearances"] += len(clearance_ids)
+
+        for (posting, client_id, deposit), entry_id in zip(planned, entry_ids, strict=True):
+            txn = posting.txn
+            self._map("trust_ledger_entries", entry_id, "trust.csv", posting.row, txn.transaction_id)
+            if deposit and entry_id in clearance_ids:
                 self._map(
-                    "trust_deposit_clearances", clearance_id, "trust.csv", posting.row, txn.transaction_id
+                    "trust_deposit_clearances",
+                    clearance_ids[entry_id],
+                    "trust.csv",
+                    posting.row,
+                    txn.transaction_id,
                 )
             if txn.kind.lower() == "applied to invoice":
                 number = txn.invoice_number or ""
@@ -709,8 +726,6 @@ class _Writer:
                     "payment_applications", application_id, "trust.csv", posting.row, txn.transaction_id
                 )
 
-        self._insert("trust_ledger_entries", entries)
-        self._insert("trust_deposit_clearances", clearances)
         trust_payments = len(payments)
 
         groups: dict[str, list[int]] = {}
@@ -760,21 +775,7 @@ class _Writer:
         self._insert("payment_applications", applications)
         self.result.counts["trust_payments"] = trust_payments
 
-        self._insert(
-            "matter_trust_balances",
-            [
-                {
-                    "matter_id": self.matter_ids[nickname],
-                    "firm_id": self.firm_id,
-                    "bank_account_id": trust_account,
-                    "balance": balance,
-                    "cleared_balance": balance,
-                    "pending_amount": ZERO,
-                    "updated_at": updated_at,
-                }
-                for nickname, (balance, updated_at, _) in balances.items()
-            ],
-        )
+        self.result.counts["matter_trust_balances"] += len(balances)
         for nickname, (_, _, first_row) in balances.items():
             self._map("matter_trust_balances", self.matter_ids[nickname], "trust.csv", first_row, nickname)
 

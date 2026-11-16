@@ -8,6 +8,8 @@ from __future__ import annotations
 import csv
 import io
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, cast
@@ -21,6 +23,7 @@ from aegis.errors import AegisError, PermissionDenied
 from aegis.migration.samples import CUTOVER, build_sample
 from aegis.migration.service import SANDBOX_FIRM_NAME, TimeslipsImportService, cutover_issues
 from aegis.migration.timeslips import parse_export
+from aegis.tenancy import firm_session
 from aegis.web.session import SessionUser
 
 # A month before the sample's own cutover: the sample holds rows dated after it.
@@ -315,6 +318,52 @@ def test_failed_commit_keeps_nothing(db_session: Session) -> None:
     assert outcome.status == "FAILED"
     assert "PERIOD_ALREADY_LOCKED" in {i.code for i in outcome.errors}
     assert snapshot(db_session) == before
+
+
+@contextmanager
+def app_session(session: Session, firm: Firm) -> Iterator[Session]:
+    """A session for ``firm`` running as aegis_app (as the web app does), inside the test's transaction."""
+    connection = session.connection()
+    try:
+        with connection.begin_nested(), firm_session(connection, firm.firm, firm.user) as app:
+            yield app
+    finally:
+        session.execute(text("RESET ROLE"))
+
+
+@pytest.mark.db
+def test_dry_run_and_commit_work_as_the_app_role(db_session: Session) -> None:
+    firm = make_firm(db_session)
+    files = history_files(build_sample(7), CUTOVER)
+    with app_session(db_session, firm) as app:
+        service = TimeslipsImportService(app, session_user(firm))
+        staged = service.stage(files)
+        dry = service.dry_run(staged.import_id, CUTOVER)
+        assert dry.status == "DRY_RUN_OK", dry.errors[:3]
+        assert dry.report is not None and dry.report.accepted
+
+        outcome = service.commit(staged.import_id)
+        assert outcome.status == "COMMITTED", outcome.errors[:3]
+    entries = _one(
+        db_session, "SELECT count(*) FROM trust_ledger_entries WHERE firm_id = :f", f=firm.firm
+    )
+    assert entries > 0
+    clearances = _one(
+        db_session, "SELECT count(*) FROM trust_deposit_clearances WHERE firm_id = :f", f=firm.firm
+    )
+    assert clearances > 0
+
+
+@pytest.mark.db
+def test_demo_dry_run_works_as_the_app_role(db_session: Session) -> None:
+    firm = make_firm(db_session, "Demo Firm")
+    with app_session(db_session, firm) as app:
+        service = TimeslipsImportService(app, session_user(firm), demo=True)
+        staged = service.stage(history_files(build_sample(7), CUTOVER))
+        outcome = service.dry_run(staged.import_id, CUTOVER)
+        assert outcome.status == "DRY_RUN_OK", outcome.errors[:3]
+        assert outcome.report is not None and outcome.report.accepted
+    assert _one(db_session, "SELECT count(*) FROM trust_ledger_entries WHERE firm_id = :f", f=firm.firm) == 0
 
 
 @pytest.mark.db
