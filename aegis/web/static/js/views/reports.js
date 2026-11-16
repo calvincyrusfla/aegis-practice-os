@@ -14,7 +14,9 @@ import {
   missingRequired,
   optionLabel,
   parseHash,
-  parseList,
+  pickItems,
+  searchOptions,
+  visibleColumns,
 } from '../reports/reports-model.js';
 
 const BASE = '/api/reports';
@@ -56,6 +58,7 @@ export async function render(container, ctx) {
     filters: {},
     remembered: new Map(),
     result: null,
+    options: { timekeepers: [], clients: [], matters: [], practice_areas: [], trust_accounts: [] },
   };
 
   const tabReports = h('button', { type: 'button', role: 'tab', id: 'reports-tab-reports', class: 'reports__tab' }, 'Reports');
@@ -193,6 +196,101 @@ export async function render(container, ctx) {
     );
   }
 
+  /** Searchable multi-select with removable chips; keeps the chosen ids in state.filters[name]. */
+  function pickList(id, label, name, items, single) {
+    const f = state.filters;
+    if (!Array.isArray(f[name])) f[name] = [];
+    const labels = new Map(items.map((item) => [item.id, item.label]));
+    const chips = h('ul', { class: 'reports__chips', 'aria-label': 'Selected ' + label.toLowerCase() });
+    const list = h('ul', { class: 'reports__options', role: 'listbox', id: id + '-list', hidden: true });
+    const input = h('input', {
+      type: 'text',
+      class: 'input',
+      id,
+      autocomplete: 'off',
+      role: 'combobox',
+      'aria-expanded': 'false',
+      'aria-controls': id + '-list',
+      placeholder: 'Search ' + label.toLowerCase(),
+    });
+    const closeList = () => {
+      list.hidden = true;
+      input.setAttribute('aria-expanded', 'false');
+    };
+    const drawChips = () => {
+      chips.replaceChildren(
+        ...f[name].map((value) => {
+          const text = labels.get(value) ?? value;
+          return h(
+            'li',
+            { class: 'reports__chip' },
+            h('span', {}, text),
+            h(
+              'button',
+              {
+                type: 'button',
+                class: 'reports__chip-remove',
+                'aria-label': 'Remove ' + text,
+                onclick: () => {
+                  f[name] = f[name].filter((x) => x !== value);
+                  drawChips();
+                  input.focus();
+                },
+              },
+              '×',
+            ),
+          );
+        }),
+      );
+    };
+    const add = (value) => {
+      if (single) f[name] = [value];
+      else if (!f[name].includes(value)) f[name] = [...f[name], value];
+      input.value = '';
+      closeList();
+      drawChips();
+    };
+    const showList = () => {
+      const found = searchOptions(items, input.value).filter((item) => !f[name].includes(item.id));
+      list.replaceChildren(
+        ...(found.length === 0
+          ? [h('li', { class: 'reports__option-empty muted', role: 'presentation' }, 'No matches')]
+          : found.map((item) =>
+              h(
+                'li',
+                {
+                  role: 'option',
+                  class: 'reports__option',
+                  'aria-selected': 'false',
+                  onmousedown: (e) => {
+                    e.preventDefault();
+                    add(item.id);
+                  },
+                },
+                item.label,
+              ),
+            )),
+      );
+      list.hidden = false;
+      input.setAttribute('aria-expanded', 'true');
+    };
+    input.addEventListener('input', showList);
+    input.addEventListener('focus', showList);
+    input.addEventListener('blur', closeList);
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeList();
+      if (e.key === 'Enter' && !list.hidden) {
+        const first = searchOptions(items, input.value).find((item) => !f[name].includes(item.id));
+        if (first) {
+          e.preventDefault();
+          add(first.id);
+        }
+      }
+    });
+    drawChips();
+    return h('div', { class: 'reports__pick' }, chips, input, list);
+  }
+
   function drawDetail() {
     const report = state.report;
     if (!report) {
@@ -216,70 +314,61 @@ export async function render(container, ctx) {
       fields.push(field('To', 'reports-date-to', dateInput('reports-date-to', 'date_to')));
     }
     if (hasFilter(report, 'as_of')) fields.push(field('As of', 'reports-as-of', dateInput('reports-as-of', 'as_of')));
-    const listField = (flag, label, name) => {
+    const listField = (flag, label, name, kind) => {
       if (!hasFilter(report, flag)) return;
       const id = 'reports-' + name;
-      fields.push(
-        field(
-          label,
-          id,
-          h('input', {
-            type: 'text',
-            class: 'input',
-            id,
-            autocomplete: 'off',
-            value: (f[name] ?? []).join(', '),
-            onchange: (e) => {
-              f[name] = parseList(e.target.value);
-            },
-          }),
-          'Ids, separated by commas. Leave empty for all.',
-        ),
-      );
+      fields.push(field(label, id, pickList(id, label, name, pickItems(kind, state.options[kind]), false), 'Leave empty for all.'));
     };
-    listField('timekeepers', 'Timekeepers', 'timekeeper_id');
-    listField('clients', 'Clients', 'client_id');
-    listField('matters', 'Matters', 'matter_id');
-    listField('practice_areas', 'Practice areas', 'practice_area');
+    const selectField = (flag, label, id, current, items, set, required) => {
+      if (!hasFilter(report, flag)) return;
+      const select = h(
+        'select',
+        {
+          class: 'input',
+          id,
+          required: required ? true : null,
+          onchange: (e) => set(e.target.value),
+        },
+        h('option', { value: '' }, required ? 'Choose…' : 'All'),
+        ...items.map((item) => h('option', { value: item.id, selected: item.id === current }, item.label)),
+      );
+      fields.push(field(label, id, select));
+    };
+    listField('timekeepers', 'Timekeepers', 'timekeeper_id', 'timekeepers');
+    listField('clients', 'Clients', 'client_id', 'clients');
+    listField('matters', 'Matters', 'matter_id', 'matters');
+    selectField(
+      'practice_areas',
+      'Practice areas',
+      'reports-practice-area',
+      (f.practice_area ?? [])[0] ?? '',
+      pickItems('practice_areas', state.options.practice_areas),
+      (value) => {
+        f.practice_area = value ? [value] : [];
+      },
+      false,
+    );
     if (hasFilter(report, 'matter')) {
       fields.push(
         field(
           'Matter',
           'reports-matter',
-          h('input', {
-            type: 'text',
-            class: 'input',
-            id: 'reports-matter',
-            autocomplete: 'off',
-            required: true,
-            value: (f.matter_id ?? [])[0] ?? '',
-            onchange: (e) => {
-              f.matter_id = parseList(e.target.value).slice(0, 1);
-            },
-          }),
-          'Matter id (required).',
+          pickList('reports-matter', 'Matter', 'matter_id', pickItems('matters', state.options.matters), true),
+          'Required.',
         ),
       );
     }
-    if (hasFilter(report, 'bank_account')) {
-      fields.push(
-        field(
-          'Trust account',
-          'reports-bank-account',
-          h('input', {
-            type: 'text',
-            class: 'input',
-            id: 'reports-bank-account',
-            autocomplete: 'off',
-            value: f.bank_account_id,
-            onchange: (e) => {
-              f.bank_account_id = e.target.value.trim();
-            },
-          }),
-          'Trust account id.',
-        ),
-      );
-    }
+    selectField(
+      'bank_account',
+      'Trust account',
+      'reports-bank-account',
+      f.bank_account_id ?? '',
+      pickItems('trust_accounts', state.options.trust_accounts),
+      (value) => {
+        f.bank_account_id = value;
+      },
+      report.key === 'trust_journal',
+    );
     if (hasFilter(report, 'group_by')) {
       const select = h(
         'select',
@@ -313,10 +402,12 @@ export async function render(container, ctx) {
     );
     resultsPane.replaceChildren();
     detailPane.replaceChildren(
-      h('h2', {}, report.title),
-      report.description ? h('p', { class: 'muted' }, report.description) : null,
-      form,
-      resultsPane,
+      ...[
+        h('h2', {}, report.title),
+        report.description ? h('p', { class: 'muted' }, report.description) : null,
+        form,
+        resultsPane,
+      ].filter(Boolean),
     );
     if (state.result) drawResult(state.result);
   }
@@ -349,7 +440,7 @@ export async function render(container, ctx) {
 
   function drawResult(data) {
     const report = state.report;
-    const columns = data.columns ?? [];
+    const columns = visibleColumns(data.columns);
     const rows = data.rows ?? [];
     const query = buildQuery(report, state.filters);
     const exportHref = (ext) => BASE + '/' + encodeURIComponent(report.key) + '.' + ext + (query ? '?' + query : '');
@@ -398,21 +489,23 @@ export async function render(container, ctx) {
         : null,
     );
     resultsPane.replaceChildren(
-      h(
-        'div',
-        { class: 'reports__result-head' },
-        data.filters_text ? h('p', { class: 'muted' }, data.filters_text) : null,
+      ...[
         h(
           'div',
-          { class: 'reports__exports' },
-          h('a', { class: 'button', href: exportHref('csv'), download: '' }, 'Export CSV'),
-          h('a', { class: 'button', href: exportHref('pdf'), download: '' }, 'Export PDF'),
+          { class: 'reports__result-head' },
+          data.filters_text ? h('p', { class: 'muted' }, data.filters_text) : null,
+          h(
+            'div',
+            { class: 'reports__exports' },
+            h('a', { class: 'button', href: exportHref('csv'), download: '' }, 'Export CSV'),
+            h('a', { class: 'button', href: exportHref('pdf'), download: '' }, 'Export PDF'),
+          ),
         ),
-      ),
-      h('div', { class: 'reports__scroll' }, table),
-      (data.notes ?? []).length > 0
-        ? h('ul', { class: 'reports__notes muted' }, ...data.notes.map((note) => h('li', {}, note)))
-        : null,
+        h('div', { class: 'reports__scroll' }, table),
+        (data.notes ?? []).length > 0
+          ? h('ul', { class: 'reports__notes muted' }, ...data.notes.map((note) => h('li', {}, note)))
+          : null,
+      ].filter(Boolean),
     );
   }
 
@@ -432,6 +525,13 @@ export async function render(container, ctx) {
   }
   if (!alive) return;
   if (state.tab === 'accounting') return;
+  try {
+    const options = await ctx.api.get(BASE + '/options');
+    if (options && typeof options === 'object') state.options = { ...state.options, ...options };
+  } catch {
+    // Pick lists stay empty; the report can still run with its defaults.
+  }
+  if (!alive) return;
   const wanted = state.catalog.find((r) => r.key === initial.key);
   if (wanted) {
     state.report = wanted;
