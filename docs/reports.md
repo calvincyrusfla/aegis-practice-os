@@ -361,7 +361,11 @@ for the demo's anchor date. All amounts must match to the cent.
    (Part B) = the journal balance of the reconciliation for that month end, for each trust
    account.
 5. **time_summary:** the `billed_value` for billed entries = the fee lines on invoices for those
-   entries.
+   entries, except on matters whose billing arrangement is `HYBRID`. On a hybrid matter, hours
+   within the included hours are covered by the monthly flat amount (a `HYBRID_FEE` line), so the
+   invoice fee line of such an entry is lower than the entry amount (e.g. 250.00 of time billed as
+   25.00). For entries on hybrid matters the rule is instead: value at billed rate >= the invoice
+   fee lines for those entries.
 6. **Internal checks:** the groups of time_summary add up to the same totals as time_detail for
    the same filters; trust_ledger closing balances of all matters of an account add up to the
    trust_journal closing balance.
