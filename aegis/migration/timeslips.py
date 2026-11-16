@@ -181,7 +181,7 @@ class StagedImport:
     def implied_balances(self, cutover: Date) -> dict[str, ImpliedBalance]:
         """Per matter, the balances the files imply on the cutover date.
 
-        Unbilled values: billable slips with status Unbilled dated on or before the cutover.
+        Unbilled values: billable slips with status Unbilled or Hold dated on or before the cutover.
         A/R: non-void invoices dated on or before the cutover, less payments applied to them
         on or before it (payments.csv only; trust applications are not counted twice).
         Trust: deposits less disbursements, applications and refunds on or before the cutover.
@@ -194,7 +194,7 @@ class StagedImport:
         for slip in self.slips:
             if slip.matter not in time_value or slip.date > cutover:
                 continue
-            if not slip.billable or slip.status != "Unbilled":
+            if not slip.billable or slip.status not in ("Unbilled", "Hold"):
                 continue
             value = _slip_value(slip) or ZERO
             if slip.kind == "Time":

@@ -5,6 +5,9 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
+import pytest
+
+from aegis.migration.samples import CUTOVER, build_sample
 from aegis.migration.timeslips import Issue, StagedImport, parse_export
 
 CLIENTS = "Client Nickname,Full Name,Client Type\nACME,Acme Supply Co.,Organization\n"
@@ -272,3 +275,25 @@ def test_implied_balances_respect_cutover_date() -> None:
     assert early.unbilled_expenses == Decimal("25.00")
     assert early.ar_balance == Decimal("375.00")
     assert early.trust_balance == Decimal("1000.00")
+
+
+def test_hold_slips_count_as_unbilled() -> None:
+    slips = SLIPS.replace("S3,Time,02/01/2026,AB,ACME-1,RES,0.5,,,250,125.00,Y,Unbilled,",
+                          "S3,Time,02/01/2026,AB,ACME-1,RES,0.5,,,250,125.00,Y,Hold,")
+    result = parse_export(export(slips=slips))
+    assert result.slips[2].status == "Hold"
+    assert result.implied_balances(date(2026, 3, 1))["ACME-1"].unbilled_time == Decimal("125.00")
+
+
+@pytest.mark.parametrize("seed", [7, 11, 2026])
+def test_sample_implied_balances_equal_balances_file(seed: int) -> None:
+    files = {name: text.encode("utf-8") for name, text in build_sample(seed).items()}
+    result = parse_export(files)
+    implied = result.implied_balances(CUTOVER)
+    assert result.balances
+    for control in result.balances:
+        got = implied[control.matter]
+        assert control.as_of == CUTOVER
+        assert (got.unbilled_time, got.unbilled_expenses, got.ar_balance, got.trust_balance) == (
+            control.unbilled_time, control.unbilled_expenses, control.ar_balance, control.trust_balance
+        ), control.matter
