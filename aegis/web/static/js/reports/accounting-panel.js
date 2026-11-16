@@ -212,13 +212,15 @@ export function renderAccountingPanel(container, ctx) {
       postButtonLabel(state.target),
     );
     detailPane.replaceChildren(
-      h('h2', { class: 'acct__heading' }, monthLabel(state.selected)),
-      posted
-        ? h('p', { class: 'muted' }, 'Already posted' + (info.postedAt ? ' on ' + day(info.postedAt) : '') + '.')
-        : null,
-      lines.length === 0 ? h('p', { class: 'muted' }, 'Nothing to post for this month.') : h('div', { class: 'acct__scroll' }, table),
-      check,
-      h('div', { class: 'acct__actions' }, postButton),
+      ...[
+        h('h2', { class: 'acct__heading' }, monthLabel(state.selected)),
+        posted
+          ? h('p', { class: 'muted' }, 'Already posted' + (info.postedAt ? ' on ' + day(info.postedAt) : '') + '.')
+          : null,
+        lines.length === 0 ? h('p', { class: 'muted' }, 'Nothing to post for this month.') : h('div', { class: 'acct__scroll' }, table),
+        check,
+        h('div', { class: 'acct__actions' }, postButton),
+      ].filter(Boolean),
     );
   }
 

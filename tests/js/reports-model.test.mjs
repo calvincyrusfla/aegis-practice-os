@@ -8,10 +8,14 @@ import {
   formatCell,
   groupCatalog,
   lastMonthRange,
+  lastMonthsRange,
   mergeFilters,
   missingRequired,
   parseHash,
   parseList,
+  pickItems,
+  searchOptions,
+  visibleColumns,
 } from '../../aegis/web/static/js/reports/reports-model.js';
 
 const summary = {
@@ -90,4 +94,32 @@ test('formatCell by kind', () => {
   assert.equal(formatCell(null, 'money'), '');
   assert.equal(formatCell(undefined, 'text'), '');
   assert.equal(formatCell('abc', 'text'), 'abc');
+});
+
+test('billing reports default to the last three full months', () => {
+  assert.deepEqual(lastMonthsRange(3, '2026-11-15'), { from: '2026-08-01', to: '2026-10-31' });
+  assert.deepEqual(lastMonthsRange(3, '2026-02-10'), { from: '2025-11-01', to: '2026-01-31' });
+  const f = defaultFilters({ key: 'collections', group: 'Billing', filters: ['date_range'] }, '2026-11-15');
+  assert.equal(f.date_from, '2026-08-01');
+  assert.equal(f.date_to, '2026-10-31');
+  const time = defaultFilters({ key: 'time_detail', group: 'Time', filters: ['date_range'] }, '2026-11-15');
+  assert.equal(time.date_from, '2026-10-01');
+});
+
+test('visibleColumns drops _id and _key columns', () => {
+  const cols = [{ key: 'matter_id' }, { key: 'name' }, { key: 'sort_key' }, { key: 'amount' }];
+  assert.deepEqual(visibleColumns(cols).map((c) => c.key), ['name', 'amount']);
+  assert.deepEqual(visibleColumns(null), []);
+});
+
+test('searchOptions matches every word, case-insensitively', () => {
+  const items = pickItems('matters', [
+    { id: 'm1', number: '2026-001', title: 'Acme merger', client_id: 'c1' },
+    { id: 'm2', number: '2026-002', title: 'Birch lease', client_id: 'c2' },
+  ]);
+  assert.equal(items[0].label, '2026-001 - Acme merger');
+  assert.deepEqual(searchOptions(items, 'ACME 001').map((i) => i.id), ['m1']);
+  assert.equal(searchOptions(items, '').length, 2);
+  assert.equal(searchOptions(items, 'zzz').length, 0);
+  assert.deepEqual(pickItems('timekeepers', [{ id: 't1', name: 'Ann' }]), [{ id: 't1', label: 'Ann' }]);
 });

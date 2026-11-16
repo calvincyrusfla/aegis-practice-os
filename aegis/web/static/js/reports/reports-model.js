@@ -38,6 +38,56 @@ export function lastMonthRange(today = todayIso()) {
   return { from: isoOf(year, month, 1), to: isoOf(year, month, lastDay) };
 }
 
+/** First day of the month `months` before today's month through the last day of the month before. */
+export function lastMonthsRange(months, today = todayIso()) {
+  const count = Math.max(1, Number(months) || 1);
+  const end = lastMonthRange(today);
+  const [y, m] = end.from.split('-').map(Number);
+  const index = y * 12 + (m - 1) - (count - 1);
+  return { from: isoOf(Math.floor(index / 12), (index % 12) + 1, 1), to: end.to };
+}
+
+const THREE_MONTH_KEYS = ['billing_register', 'realization', 'collections'];
+
+/** Reports whose default range is the last three full months. */
+export function usesQuarterRange(report) {
+  return THREE_MONTH_KEYS.includes(report?.key) || report?.group === 'Billing' || report?.group === 'Receivables';
+}
+
+/** Columns worth showing: ids and keys (*_id, *_key) are never table columns. */
+export function visibleColumns(columns) {
+  return (columns ?? []).filter((column) => !/_(id|key)$/.test(String(column?.key ?? '')));
+}
+
+/** Turn an options list from /api/reports/options into {id, label} items. */
+export function pickItems(kind, list) {
+  const out = [];
+  for (const item of list ?? []) {
+    if (item === null || item === undefined) continue;
+    if (typeof item === 'string') {
+      out.push({ id: item, label: item });
+    } else if (kind === 'matters') {
+      const label = [item.number, item.title].filter((x) => x !== null && x !== undefined && x !== '').join(' - ');
+      out.push({ id: String(item.id), label: label || String(item.id) });
+    } else {
+      out.push({ id: String(item.id), label: String(item.name ?? item.id) });
+    }
+  }
+  return out;
+}
+
+/** Items whose label contains every word of query (case-insensitive), at most limit. */
+export function searchOptions(items, query, limit = 50) {
+  const words = String(query ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+  const out = [];
+  for (const item of items ?? []) {
+    const label = String(item.label).toLowerCase();
+    if (words.every((word) => label.includes(word))) out.push(item);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+
 /** Group the catalog by its group, known groups first, reports sorted by title. */
 export function groupCatalog(reports) {
   const byGroup = new Map();
@@ -76,7 +126,7 @@ export function defaultFilters(report, today = todayIso()) {
     group_by: '',
   };
   if (hasFilter(report, 'date_range')) {
-    const range = lastMonthRange(today);
+    const range = usesQuarterRange(report) ? lastMonthsRange(3, today) : lastMonthRange(today);
     filters.date_from = range.from;
     filters.date_to = range.to;
   }
