@@ -18,6 +18,14 @@ from aegis.models.billing import (
     PrebillLine,
 )
 from aegis.models.billing_setup import ClientBillingSettings, GuidelineSetRow, RateRuleRow
+from aegis.models.intake import (
+    ConflictHit,
+    ConflictSearch,
+    OutboxMessage,
+    Prospect,
+    ProspectParty,
+    SignatureRequest,
+)
 from aegis.models.matters import EthicalWall, Matter, MatterParty, MatterTeamMember
 from aegis.models.migration import TimeslipsImport, TimeslipsImportFile
 from aegis.models.parties import Client, ClientContact, Party
@@ -43,6 +51,8 @@ __all__ = [
     "Client",
     "ClientBillingSettings",
     "ClientContact",
+    "ConflictHit",
+    "ConflictSearch",
     "EthicalWall",
     "Expense",
     "Firm",
@@ -60,13 +70,17 @@ __all__ = [
     "MatterSplitPayer",
     "MatterTeamMember",
     "MatterTrustBalance",
+    "OutboxMessage",
     "Party",
     "Payment",
     "PaymentApplication",
     "Prebill",
     "PrebillLine",
+    "Prospect",
+    "ProspectParty",
     "RateRuleRow",
     "Role",
+    "SignatureRequest",
     "TimeEntry",
     "Timer",
     "TimeslipsImport",
