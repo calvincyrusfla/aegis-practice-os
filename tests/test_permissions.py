@@ -61,6 +61,18 @@ def test_associate_cannot_see_firm_financials() -> None:
     assert Permission.view_firm_financials not in ROLE_PERMISSIONS["ASSOCIATE"]
 
 
+def test_manage_deadlines_per_role() -> None:
+    allowed = {"MANAGING_PARTNER", "PARTNER", "OF_COUNSEL", "ASSOCIATE", "PARALEGAL"}
+    for key in ROLE_KEY:
+        assert (Permission.manage_deadlines in ROLE_PERMISSIONS[key]) == (key in allowed)
+
+
+def test_verify_deadlines_per_role() -> None:
+    allowed = {"MANAGING_PARTNER", "PARTNER", "OF_COUNSEL", "ASSOCIATE"}
+    for key in ROLE_KEY:
+        assert (Permission.verify_deadlines in ROLE_PERMISSIONS[key]) == (key in allowed)
+
+
 def test_roles_combine() -> None:
     combined = permissions_for(["LAW_CLERK", "BOOKKEEPER"], False)
     assert Permission.record_time in combined
