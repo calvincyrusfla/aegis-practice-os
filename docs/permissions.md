@@ -29,6 +29,8 @@ the permissions of all their roles. `x` means the role has the permission.
 | manage_rates_guidelines | x | x | | | | | x | |
 | manage_conflicts | x | x | x | | | | | |
 | view_audit_log | x | x | | | | | | x |
+| manage_deadlines | x | x | x | x | x | | | |
+| verify_deadlines | x | x | x | x | | | | |
 | reset_demo | demo only | demo only | demo only | demo only | demo only | demo only | demo only | demo only |
 
 ## A/R actions
@@ -58,6 +60,18 @@ ones. Ethical walls hide a walled matter's prospect, parties and conflict hits f
 | Resolve a conflict hit as cleared | manage_conflicts | MANAGING_PARTNER, PARTNER, OF_COUNSEL |
 | Waive a conflict hit (consent recorded) | manage_conflicts | same |
 | Open the matter from an engaged prospect | open_close_matters | MANAGING_PARTNER, PARTNER, OF_COUNSEL |
+
+## Deadlines
+
+The deadline actions (rules in `docs/deadline-rules.md`) use two new permissions.
+
+| Action | Permission | Roles |
+|--------|------------|-------|
+| Add, edit or complete a deadline, or add or move a trigger date | manage_deadlines | MANAGING_PARTNER, PARTNER, OF_COUNSEL, ASSOCIATE, PARALEGAL |
+| Verify a deadline | verify_deadlines, and never the person who calculated it | MANAGING_PARTNER, PARTNER, OF_COUNSEL, ASSOCIATE |
+| View deadlines and the calendar | none beyond seeing the matter | anyone who can see the matter |
+
+Ethical walls apply: a walled user never sees a walled matter's deadlines or calendar entries.
 
 ## Reports
 

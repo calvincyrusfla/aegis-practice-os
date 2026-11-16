@@ -39,6 +39,8 @@ class Permission(enum.Enum):
     manage_rates_guidelines = "manage_rates_guidelines"
     manage_conflicts = "manage_conflicts"
     view_audit_log = "view_audit_log"
+    manage_deadlines = "manage_deadlines"
+    verify_deadlines = "verify_deadlines"
     reset_demo = "reset_demo"
 
 
@@ -61,11 +63,28 @@ ROLE_PERMISSIONS: dict[str, frozenset[Permission]] = {
             P.view_trust,
             P.run_reports,
             P.manage_conflicts,
+            P.manage_deadlines,
+            P.verify_deadlines,
         }
     ),
-    "ASSOCIATE": frozenset({P.record_time, P.release_own_time, P.view_trust, P.run_reports}),
+    "ASSOCIATE": frozenset(
+        {
+            P.record_time,
+            P.release_own_time,
+            P.view_trust,
+            P.run_reports,
+            P.manage_deadlines,
+            P.verify_deadlines,
+        }
+    ),
     "PARALEGAL": frozenset(
-        {P.record_time, P.release_own_time, P.view_trust, P.trust_request_disbursement}
+        {
+            P.record_time,
+            P.release_own_time,
+            P.view_trust,
+            P.trust_request_disbursement,
+            P.manage_deadlines,
+        }
     ),
     "LAW_CLERK": frozenset({P.record_time, P.release_own_time}),
     "BILLING_ADMIN": frozenset(
