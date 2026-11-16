@@ -23,6 +23,8 @@ from aegis.migration.service import SANDBOX_FIRM_NAME, TimeslipsImportService, c
 from aegis.migration.timeslips import parse_export
 from aegis.web.session import SessionUser
 
+# A month before the sample's own cutover: the sample holds rows dated after it.
+EARLY_CUTOVER = date(2026, 8, 31)
 DATE_COLUMNS = {
     "slips.csv": "Date",
     "invoices.csv": "Invoice Date",
@@ -121,9 +123,12 @@ def test_cutover_checks_without_a_database() -> None:
     staged = parse_export(encoded(build_sample(7)))
     codes = {i.code for i in cutover_issues(staged, date(CUTOVER.year, CUTOVER.month, 15))}
     assert "CUTOVER_NOT_MONTH_END" in codes
-    after = cutover_issues(staged, CUTOVER)
-    assert after and {i.code for i in after} == {"DATED_AFTER_CUTOVER"}
-    assert all(i.row and i.row >= 2 and i.severity == "error" for i in after)
+    assert cutover_issues(staged, CUTOVER) == []
+    early = cutover_issues(staged, EARLY_CUTOVER)
+    assert {i.code for i in early} == {"DATED_AFTER_CUTOVER", "AS_OF_MISMATCH"}
+    after = [i for i in early if i.code == "DATED_AFTER_CUTOVER"]
+    assert after and {i.file for i in after} <= set(DATE_COLUMNS)
+    assert all(i.row and i.row >= 2 and i.severity == "error" for i in early)
 
 
 def test_permission_is_required() -> None:
@@ -183,9 +188,31 @@ def test_dry_run_reports_rows_after_the_cutover(db_session: Session) -> None:
     firm = make_firm(db_session)
     service = TimeslipsImportService(db_session, session_user(firm))
     staged = service.stage(encoded(build_sample(7)))
-    outcome = service.dry_run(staged.import_id, CUTOVER)
+    outcome = service.dry_run(staged.import_id, EARLY_CUTOVER)
     assert outcome.status == "DRY_RUN_FAILED"
     assert "DATED_AFTER_CUTOVER" in {i.code for i in outcome.errors}
+
+
+@pytest.mark.db
+def test_current_is_the_unfinished_import_and_keeps_its_tieout(db_session: Session) -> None:
+    firm = make_firm(db_session)
+    service = TimeslipsImportService(db_session, session_user(firm))
+    assert service.current() is None
+    staged = service.stage(encoded(build_sample(7)))
+    current = service.current()
+    assert current is not None and current.import_id == staged.import_id
+    assert current.status == "STAGED" and service.report(staged.import_id) is None
+    files = service.files(staged.import_id)
+    assert [f.name for f in files] == sorted(build_sample(7))
+    assert all(f.rows > 0 and len(f.sha256) == 64 for f in files)
+
+    outcome = service.dry_run(staged.import_id, CUTOVER)
+    assert outcome.status == "DRY_RUN_OK", outcome.errors[:3]
+    again = service.current()
+    assert again is not None and again.status == "DRY_RUN_OK"
+    report = service.report(staged.import_id)
+    assert report is not None and report.accepted
+    assert outcome.report is not None and report == outcome.report
 
 
 @pytest.mark.db
