@@ -38,6 +38,13 @@ export const SECTIONS = [
     arrives: 'Arrives in a later batch',
   },
   {
+    id: 'intake',
+    label: 'Intake',
+    anyOf: ['manage_conflicts', 'open_close_matters'],
+    contains: 'Prospects, their parties, conflict searches and resolution, engagement letters and opening the matter.',
+    arrives: 'Available now',
+  },
+  {
     id: 'billing',
     label: 'Billing',
     anyOf: ['review_prebills'],
