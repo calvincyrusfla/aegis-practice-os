@@ -94,13 +94,20 @@ def _build(session: Session, *, with_matter: bool = True) -> World:
         u=user,
     )
     assert invoice
+    # A CHECK payment goes into an operating account; seed.bank is the firm's trust account.
+    operating = _one(
+        session,
+        "INSERT INTO bank_accounts (firm_id, kind, bank_name, account_last4, display_name) "
+        "VALUES (:f, 'OPERATING', 'Bayview Harbor Bank', '0002', 'Operating') RETURNING bank_account_id",
+        f=f,
+    )
     session.execute(
         text(
             "INSERT INTO payments (firm_id, client_id, received_on, method, reference_number, amount, "
             "bank_account_id, created_by, legacy_source, legacy_id) "
             "VALUES (:f, :c, '2026-02-10', 'CHECK', '1001', 100.00, :b, :u, 'TIMESLIPS', 'P1')"
         ),
-        {"f": f, "c": client, "b": seed.bank, "u": user},
+        {"f": f, "c": client, "b": operating, "u": user},
     )
     session.execute(
         text(

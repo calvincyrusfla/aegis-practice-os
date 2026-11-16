@@ -114,9 +114,22 @@ def test_references_and_slip_values() -> None:
         else:
             assert slip["Invoice Number"] == ""
     assert statuses["Hold"] > 0 and statuses["Unbilled"] > 0 and statuses["Billed"] > 0
-    last_month = [s for s in _rows("slips.csv") if _day(s["Date"]) > CUTOVER]
-    assert last_month and all(s["Status"] != "Billed" for s in last_month)
-    assert (latest.year, latest.month) == (2026, 10)
+    assert latest <= CUTOVER
+    assert (latest.year, latest.month) == (2026, 9)
+
+
+def test_no_rows_after_the_cutover() -> None:
+    dated = (
+        ("slips.csv", "Date"),
+        ("invoices.csv", "Invoice Date"),
+        ("payments.csv", "Date"),
+        ("trust.csv", "Date"),
+    )
+    for seed in (7, 2026):
+        for name, column in dated:
+            rows = _rows(name, seed)
+            assert rows, name
+            assert all(_day(row[column]) <= CUTOVER for row in rows), (seed, name)
 
 
 def test_invoices_add_up() -> None:

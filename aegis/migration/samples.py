@@ -8,10 +8,12 @@ Formats: dates are ``MM/DD/YYYY``, money has two decimals and no currency sign, 
 ``h:mm``, Y/N flags are ``Y`` or ``N``. The nine files and their columns are the ``*_COLUMNS``
 tuples below.
 
-History: 24 months of slips from November 2024 to October 2026. Invoices are dated the last day
-of the month for the unbilled billable slips of that month and earlier; October 2026 is not
-billed yet. ``CUTOVER`` is the last day of the month before the latest slip month (2026-09-30)
-and ``balances.csv`` holds the control totals per matter as of that day:
+History: 23 months of slips from November 2024 to September 2026. Invoices are dated the last day
+of the month for the unbilled billable slips of that month and earlier. ``CUTOVER`` (2026-09-30)
+is the last day of the history: no slip, invoice, payment or trust row is dated after it
+(docs/migration.md, cutover rule 1). A month after it (October 2026, ending on ``EXPORT_DATE``) is
+generated to shape the history and then dropped. ``balances.csv`` holds the control totals per
+matter as of the cutover:
 
 - unbilled time (expense) value: billable time (expense) slips dated on or before the cutover
   that are not on an invoice dated on or before it (status Unbilled or Hold);
@@ -673,6 +675,16 @@ class _Builder:
                     )
 
     def finish(self) -> None:
+        # The month after the cutover is only built to shape the history; the files stop at the cutover.
+        self.slips = [s for s in self.slips if s.day <= CUTOVER]
+        self.invoices = [i for i in self.invoices if i.day <= CUTOVER]
+        self.payments = [p for p in self.payments if p.day <= CUTOVER]
+        self.trust = [t for t in self.trust if t.day <= CUTOVER]
+        for invoice in self.invoices:
+            invoice.applied = Decimal(0)
+        for payment in self.payments:
+            for invoice, amount in payment.applications:
+                invoice.applied += amount
         self.trust.sort(key=lambda t: (t.day, t.seq))
         for number, txn in enumerate(self.trust, start=1):
             txn.txn_id = f"T{number:05d}"
@@ -752,7 +764,7 @@ def _error_rows(builder: _Builder) -> tuple[list[str], list[list[str]]]:
     rate = timekeeper.rate
     value = amount_for_minutes(60, rate)
     next_id = len(builder.slips) + 1
-    day = _date(EXPORT_DATE - timedelta(days=3))
+    day = _date(CUTOVER - timedelta(days=3))
     base = ["Time", day, timekeeper.nickname, matter.nickname, "RES", "Research case law", "1:00", "", "",
             _money(rate), _money(value), "Y", "Unbilled", ""]
     unknown = [str(next_id), *base]
