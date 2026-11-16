@@ -137,7 +137,17 @@ export function hitMatterText(hit) {
   const matter = parts.join(' ');
   const client = text(hit?.client_name);
   if (matter && client) return matter + ' (' + client + ')';
-  return matter || client || 'No matter';
+  if (matter) return matter;
+  const count = currentClientText(hit?.open_matter_count);
+  return count || client || 'No matter';
+}
+
+/** 2 -> 'Current client · 2 open matters'; empty when the count is missing. */
+export function currentClientText(openMatterCount) {
+  if (openMatterCount === null || openMatterCount === undefined || openMatterCount === '') return '';
+  const n = Number(openMatterCount);
+  if (!Number.isFinite(n)) return '';
+  return 'Current client · ' + n + (n === 1 ? ' open matter' : ' open matters');
 }
 
 /** The resolutions offered for a hit: a current client on the other side can only be waived. */
@@ -224,6 +234,7 @@ export function prospectPayload(values) {
     kind: values.kind || 'PERSON',
     name: text(values.name).trim(),
     aliases: parseAliases(values.aliases),
+    contact_name: text(values.contact_name).trim() || null,
     email: text(values.email).trim() || null,
     phone: text(values.phone).trim() || null,
     practice_area: text(values.practice_area).trim() || null,

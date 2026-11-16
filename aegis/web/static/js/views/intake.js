@@ -200,6 +200,13 @@ function prospectForm(prospect, timekeepers) {
   );
   const name = textInput(p.name, { required: true, autocomplete: 'off' });
   const aliases = h('textarea', { class: 'input', rows: '2' }, (p.aliases ?? []).join('\n'));
+  const contact = textInput(p.contact_name, { autocomplete: 'off' });
+  const contactField = field('Contact name (the person who will sign)', contact);
+  function showContact() {
+    contactField.wrap.hidden = kind.value !== 'ORGANIZATION';
+  }
+  kind.addEventListener('change', showContact);
+  showContact();
   const email = textInput(p.email, { type: 'email' });
   const phone = textInput(p.phone, { type: 'tel' });
   const address1 = textInput(p.address_line1);
@@ -247,6 +254,7 @@ function prospectForm(prospect, timekeepers) {
     field('Kind', kind).wrap,
     field('Name', name).wrap,
     field('Aliases and former names (one per line)', aliases, { wide: true }).wrap,
+    contactField.wrap,
     field('Email', email).wrap,
     field('Phone', phone).wrap,
     field('Address', address1, { wide: true }).wrap,
@@ -267,6 +275,7 @@ function prospectForm(prospect, timekeepers) {
       kind: kind.value,
       name: name.value,
       aliases: aliases.value,
+      contact_name: kind.value === 'ORGANIZATION' ? contact.value : '',
       email: email.value,
       phone: phone.value,
       address_line1: address1.value,
@@ -475,6 +484,7 @@ export async function render(container, ctx) {
     const rows = [
       ['Kind', KIND_LABELS[p.kind] ?? txt(p.kind)],
       ['Aliases', (p.aliases ?? []).join(', ')],
+      ...(p.kind === 'ORGANIZATION' ? [['Contact name (signs the letter)', p.contact_name]] : []),
       ['Email', p.email],
       ['Phone', p.phone],
       ['Address', address],
