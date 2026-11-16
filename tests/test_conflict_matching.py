@@ -65,6 +65,7 @@ def test_variants_person_and_alias() -> None:
         "iris calloway",
         "calloway iris",
         "i calloway",
+        "calloway i",
     }
     assert variants("Pellmont Builders, Inc.", []) == {"pellmont builders"}
 

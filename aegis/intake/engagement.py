@@ -241,9 +241,9 @@ def _story(letter_: EngagementLetter) -> list[Any]:
         Spacer(1, 8),
         _p(f"Dear {letter_.client_name}:", _BODY),
         Spacer(1, 6),
-        _p("Thank you for choosing {} to help you. This letter explains what we will do, how we will "
-           "charge for it, and how we will work together. Please read it carefully, and call us with any "
-           "questions.".format(letter_.firm_name), _BODY),
+        _p(f"Thank you for choosing {letter_.firm_name} to help you. This letter explains what we will do, "
+           "how we will charge for it, and how we will work together. Please read it carefully, and call "
+           "us with any questions.", _BODY),
         _p("Scope of the matter", _HEADING),
         _p(f"You have asked us to represent you in the following matter: {letter_.matter_title} "
            f"(practice area: {letter_.practice_area}). "

@@ -45,6 +45,11 @@ def _pages(data: bytes) -> int:
     return len(re.findall(rb"/Type\s*/Page(?![a-zA-Z])", data))
 
 
+def _visible_text(data: bytes) -> bytes:
+    """Text shown on the pages (string operands of Tj/TJ), not the PDF catalog keywords."""
+    return b" ".join(re.findall(rb"\(((?:[^()\\]|\\.)*)\)", data))
+
+
 ARRANGEMENTS: list[tuple[str, dict[str, object], list[bytes]]] = [
     ("HOURLY", {}, [b"$350.00", b"$275.00", b"hourly rates"]),
     ("FLAT_FEE", {"flat_fee_amount": D("7500.00"),
@@ -68,7 +73,7 @@ def test_every_arrangement_renders(arrangement: str, extra: dict[str, object], p
     for phrase in (b"Hale & Whitcombe LLP", b"November 16, 2026", b"Iris Calloway", b"Scope of the matter",
                    b"Billing and payment", b"Ending our work", b"Client", b"For the firm"):
         assert phrase in data
-    assert b"None" not in data
+    assert b"None" not in _visible_text(data)
 
 
 def test_retainer_terms_only_when_retainer_applies() -> None:
@@ -77,7 +82,7 @@ def test_retainer_terms_only_when_retainer_applies() -> None:
     assert b"$5,000.00" in with_retainer
     without = render_engagement_letter(_letter(retainer_amount=None), compress=False)
     assert b"Retainer and trust account" not in without
-    assert b"None" not in without
+    assert b"None" not in _visible_text(without)
 
 
 def test_contingency_costs_wording() -> None:
@@ -96,7 +101,7 @@ def test_hybrid_without_overage_rate() -> None:
         _letter(arrangement="HYBRID", hybrid_monthly_amount=D("900"), hybrid_included_hours=D("3")),
         compress=False)
     assert b"agree" in data
-    assert b"None" not in data
+    assert b"None" not in _visible_text(data)
 
 
 def test_payment_terms_and_demo_note() -> None:
