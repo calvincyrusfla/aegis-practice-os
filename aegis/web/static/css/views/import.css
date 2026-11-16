@@ -1,0 +1,239 @@
+/* Settings tabs and Settings → Import from Timeslips. */
+
+.settings__tabs {
+  display: flex;
+  gap: var(--space-2);
+  border-bottom: 1px solid var(--color-line);
+  margin-bottom: var(--space-4);
+}
+
+.settings__tab {
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: var(--space-2) var(--space-3);
+  font: inherit;
+  color: var(--color-ink-secondary);
+  cursor: pointer;
+}
+
+.settings__tab--active {
+  color: var(--color-ink);
+  border-bottom-color: var(--color-primary);
+  font-weight: 600;
+}
+
+.settings__tab:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.import {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.import__step {
+  background: var(--color-card);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+}
+
+.import__step h2 {
+  margin-top: 0;
+}
+
+.import__live:empty {
+  display: none;
+}
+
+.import__drop {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 2px dashed var(--color-line);
+  border-radius: var(--radius);
+  background: var(--color-well);
+}
+
+.import__drop--over {
+  border-color: var(--color-primary);
+}
+
+.import__drop-label {
+  font-weight: 600;
+}
+
+.import__file-input:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.import__drop-hint {
+  margin: 0;
+  font-size: var(--font-size-small);
+}
+
+.import__actions,
+.import__exports {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
+}
+
+.import__form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.import__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.import__label {
+  font-size: var(--font-size-small);
+  font-weight: 600;
+}
+
+.import__hint {
+  font-size: var(--font-size-small);
+}
+
+.import__scroll {
+  overflow-x: auto;
+  margin-top: var(--space-3);
+}
+
+.import__table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.import__caption {
+  text-align: left;
+  font-weight: 600;
+  padding: var(--space-2) 0;
+}
+
+.import__table th,
+.import__table td {
+  padding: var(--space-1) var(--space-2);
+  border-bottom: 1px solid var(--color-line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.import__table thead th {
+  background: var(--color-well);
+}
+
+.import__table .import__num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.import__table .import__group {
+  text-align: center;
+}
+
+.import__nowrap {
+  white-space: nowrap;
+}
+
+.import__sev {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border-radius: 999px;
+  font-size: var(--font-size-small);
+  font-weight: 600;
+  background: var(--color-neutral-fill);
+  color: var(--color-neutral-ink);
+}
+
+.import__sev--error {
+  background: var(--color-critical);
+  color: var(--color-critical-ink);
+}
+
+.import__sev--warning {
+  background: var(--color-gold-fill);
+  color: var(--color-gold-fill-ink);
+}
+
+.import__issue--error td {
+  font-weight: 500;
+}
+
+.import__code {
+  font-size: var(--font-size-small);
+}
+
+.import__banner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  margin: var(--space-3) 0;
+}
+
+.import__banner--ok {
+  background: var(--color-good);
+  color: var(--color-good-ink);
+}
+
+.import__banner--bad {
+  background: var(--color-critical);
+  color: var(--color-critical-ink);
+}
+
+.import__banner-title {
+  font-size: 1.1em;
+}
+
+.import__table .import__diff {
+  color: var(--color-critical);
+  font-weight: 700;
+  outline: 1px solid var(--color-critical);
+  outline-offset: -1px;
+}
+
+.import__row--differs > th {
+  border-left: 3px solid var(--color-critical);
+}
+
+.import__missing {
+  color: var(--color-critical);
+  font-size: var(--font-size-small);
+  font-weight: 600;
+}
+
+.import__demo-note {
+  padding: var(--space-3);
+  border-radius: var(--radius);
+  background: var(--color-neutral-fill);
+  color: var(--color-neutral-ink);
+  font-weight: 600;
+}
+
+.import__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
