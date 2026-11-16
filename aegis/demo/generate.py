@@ -10,10 +10,11 @@ off-cycle invoice states, the late and returned payments and the courtesy credit
 (aegis.demo.ar_history), the trust history of section 7.5 (aegis.demo.trust_history: deposits,
 evergreen invoices paid from trust, disbursements, refunds, showcases S2, S3, S5 and the S10
 deposit), the simulated bank statements and signed-off monthly three-way reconciliations of every
-trust account (aegis.demo.trust_recon_history), and last the accounting periods, H..M2 locked.
+trust account (aegis.demo.trust_recon_history), the two prospects of section 6.4 with their
+conflict searches, the open S6 hit, the sent engagement letter and its outbox e-mail
+(aegis.demo.intake_history), and last the accounting periods, H..M2 locked.
 
 Added in later batches:
-- prospects and the conflict-search data of section 6.4 (intake)
 - deadlines and the trial-date cascade
 - showcase situations S1 to S10 (section 8)
 - the single-row demo state (section 11)
@@ -39,6 +40,7 @@ from aegis.demo.billing_history import build_billing_history, write_billing_hist
 from aegis.demo.billing_setup_data import build_billing_setup, write_billing_setup
 from aegis.demo.clients import build_clients
 from aegis.demo.dates import DemoCalendar, add_months, default_anchor, local_instant
+from aegis.demo.intake_history import build_intake_history, write_intake_history
 from aegis.demo.people import PeopleData, build_people
 from aegis.demo.time_data import build_time, write_time
 from aegis.demo.trust_history import build_trust_history, write_trust_history
@@ -106,6 +108,7 @@ def generate(engine: Engine, seed: int = DEFAULT_SEED, anchor: date | None = Non
     ar_history = build_ar_history(
         seed, calendar, people, clients, billing_history, trust_history.trust_paid
     )
+    intake = build_intake_history(seed, calendar, people, clients)
     period_locks = build_period_locks(calendar, people, people.firm_id)
     counts: dict[str, int] = {}
 
@@ -137,6 +140,7 @@ def generate(engine: Engine, seed: int = DEFAULT_SEED, anchor: date | None = Non
         # After the A/R history: its checks pay the part of an invoice that trust did not.
         write_trust_history(connection, counts, trust_history)
         write_trust_recon_history(connection, counts, trust_recon)
+        write_intake_history(connection, counts, intake)
         # Last: the database refuses writes dated in a locked period.
         write_period_locks(connection, counts, period_locks)
     counts["accounting_sync_runs"] = _post_past_months(engine, people, calendar)
