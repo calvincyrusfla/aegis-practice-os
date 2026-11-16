@@ -695,7 +695,7 @@ class _Writer:
                 payments.append(
                     self._payment_row(
                         payment_id, client_id, txn.txn_date, "TRUST", None, -posting.amount, trust_account,
-                        entry_id, memo,
+                        entry_id, memo, f"trust:{txn.transaction_id}",
                     )
                 )
                 self._map("payments", payment_id, "trust.csv", posting.row, txn.transaction_id)
@@ -733,6 +733,7 @@ class _Writer:
                     self.settings.operating_bank_account_id,
                     None,
                     f"Imported from Timeslips payment {payment_key}",
+                    payment_key,
                 )
             )
             self._map("payments", payment_id, "payments.csv", indexes[0] + 2, payment_key)
@@ -788,6 +789,7 @@ class _Writer:
         bank_account_id: uuid.UUID | None,
         trust_entry_id: uuid.UUID | None,
         memo: str,
+        legacy_id: str,
     ) -> Row:
         return {
             "payment_id": payment_id,
@@ -801,6 +803,8 @@ class _Writer:
             "trust_entry_id": trust_entry_id,
             "status": "RECEIVED",
             "memo": memo,
+            "legacy_source": SOURCE,
+            "legacy_id": legacy_id,
             "created_by": self.user_id,
         }
 

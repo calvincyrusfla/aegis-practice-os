@@ -9,7 +9,7 @@ from __future__ import annotations
 import csv
 import io
 import uuid
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -25,7 +25,8 @@ from aegis.migration.importer import (
     WriteResult,
     write_import,
 )
-from aegis.migration.samples import CUTOVER, EXPORT_DATE, build_sample
+from aegis.migration.samples import CUTOVER, build_sample
+from aegis.migration.tieout import compute_tieout
 from aegis.migration.timeslips import Issue, StagedImport, parse_export
 
 
@@ -74,17 +75,6 @@ def staged_sample(files: dict[str, str]) -> StagedImport:
     return staged
 
 
-def history_only(staged: StagedImport, cutover: date) -> StagedImport:
-    """The rows dated on or before the cutover (the sample also holds the month after it)."""
-    return replace(
-        staged,
-        slips=tuple(s for s in staged.slips if s.date <= cutover),
-        invoices=tuple(i for i in staged.invoices if i.invoice_date <= cutover),
-        payments=tuple(p for p in staged.payments if p.payment_date <= cutover),
-        trust_transactions=tuple(t for t in staged.trust_transactions if t.txn_date <= cutover),
-    )
-
-
 def data_rows(files: dict[str, str], name: str) -> int:
     return len(list(csv.reader(io.StringIO(files[name], newline="")))) - 1
 
@@ -103,7 +93,7 @@ def test_full_import_row_counts_and_invoice_balances(db_session: Session) -> Non
     firm = make_firm(db_session)
     files = sample_files()
     staged = staged_sample(files)
-    result = run_import(db_session, firm, staged, EXPORT_DATE)
+    result = run_import(db_session, firm, staged, CUTOVER)
     assert all(i.severity == "warning" for i in result.issues)
 
     assert count(db_session, "clients", firm.firm) == data_rows(files, "clients.csv")
@@ -146,7 +136,8 @@ def test_full_import_row_counts_and_invoice_balances(db_session: Session) -> Non
             applied[txn.invoice_number] = applied.get(txn.invoice_number, Decimal(0)) + txn.amount
     balances = db_session.execute(
         text(
-            "SELECT invoice_number, status, aegis_invoice_balance(invoice_id) FROM invoices WHERE firm_id = :f"
+            "SELECT invoice_number, status, aegis_invoice_balance(invoice_id) "
+            "FROM invoices WHERE firm_id = :f"
         ),
         {"f": firm.firm},
     ).tuples().all()
@@ -161,7 +152,7 @@ def test_full_import_row_counts_and_invoice_balances(db_session: Session) -> Non
 @pytest.mark.db
 def test_history_ties_out_to_the_control_totals_and_locks_months(db_session: Session) -> None:
     firm = make_firm(db_session)
-    staged = history_only(staged_sample(sample_files()), CUTOVER)
+    staged = staged_sample(sample_files())
     result = run_import(db_session, firm, staged, CUTOVER)
 
     rows = db_session.execute(
@@ -181,7 +172,12 @@ def test_history_ties_out_to_the_control_totals_and_locks_months(db_session: Ses
     actual = {row[0]: tuple(row[1:]) for row in rows}
     assert staged.balances
     for control in staged.balances:
-        expected = (control.unbilled_time, control.unbilled_expenses, control.ar_balance, control.trust_balance)
+        expected = (
+            control.unbilled_time,
+            control.unbilled_expenses,
+            control.ar_balance,
+            control.trust_balance,
+        )
         assert actual[control.matter] == expected, control.matter
 
     # Trust: every matter's balance is its last running balance, and deposits are cleared.
@@ -221,9 +217,35 @@ def test_history_ties_out_to_the_control_totals_and_locks_months(db_session: Ses
 
 
 @pytest.mark.db
+def test_imported_sample_is_accepted_by_the_tieout(db_session: Session) -> None:
+    firm = make_firm(db_session)
+    staged = staged_sample(sample_files(7))
+    run_import(db_session, firm, staged, CUTOVER)
+
+    plain = {p.payment_id for p in staged.payments if p.method != "Trust"}
+    tagged = db_session.execute(
+        text(
+            "SELECT method, legacy_id FROM payments "
+            "WHERE firm_id = :f AND legacy_source = 'TIMESLIPS'"
+        ),
+        {"f": firm.firm},
+    ).tuples().all()
+    assert {str(key) for method, key in tagged if method != "TRUST"} == plain
+    trust_keys = {f"trust:{t.transaction_id}" for t in staged.trust_transactions
+                  if t.kind == "Applied to invoice"}
+    assert {str(key) for method, key in tagged if method == "TRUST"} == trust_keys
+    assert count(db_session, "payments", firm.firm, "legacy_source IS NULL") == 0
+
+    tieout = compute_tieout(db_session, firm.firm, staged, CUTOVER)
+    assert tieout.differing == 0
+    assert all(c.difference == 0 for c in tieout.counts), tieout.counts
+    assert tieout.accepted
+
+
+@pytest.mark.db
 def test_second_import_into_the_same_firm_is_refused(db_session: Session) -> None:
     firm = make_firm(db_session)
-    staged = history_only(staged_sample(sample_files()), CUTOVER)
+    staged = staged_sample(sample_files())
     run_import(db_session, firm, staged, CUTOVER)
     before = count(db_session, "time_entries", firm.firm)
     with pytest.raises(ValueError, match="DUPLICATE_KEY") as raised:
@@ -243,7 +265,7 @@ def test_staged_errors_are_refused_before_anything_is_written() -> None:
 @pytest.mark.db
 def test_cutover_must_be_a_month_end(db_session: Session) -> None:
     firm = make_firm(db_session)
-    staged = history_only(staged_sample(sample_files()), CUTOVER)
+    staged = staged_sample(sample_files())
     with pytest.raises(ValueError, match="CUTOVER_NOT_MONTH_END"):
         run_import(db_session, firm, staged, date(2026, 9, 29))
     assert count(db_session, "clients", firm.firm) == 0
@@ -252,7 +274,7 @@ def test_cutover_must_be_a_month_end(db_session: Session) -> None:
 @pytest.mark.db
 def test_trust_rows_need_a_trust_account(db_session: Session) -> None:
     firm = make_firm(db_session)
-    staged = history_only(staged_sample(sample_files()), CUTOVER)
+    staged = staged_sample(sample_files())
     settings = ImportSettings(CUTOVER, firm.operating, None)
     with pytest.raises(ValueError, match="TRUST_ACCOUNT_REQUIRED"):
         write_import(db_session, firm.firm, firm.user, staged, settings, "x")
