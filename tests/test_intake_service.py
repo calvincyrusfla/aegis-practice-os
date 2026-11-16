@@ -385,10 +385,11 @@ def test_changed_intake_goes_back_to_draft(world: dict[str, Any]) -> None:
     _set_status(world, prospect_id, "WAIVED")
     with _as(world) as svc:
         party = svc.add_party(prospect_id, name="Rook Salvage Ltd", role="ADVERSE_PARTY")
+        party_id = party.prospect_party_id
         assert svc.get_prospect(prospect_id).status == "DRAFT"
     _set_status(world, prospect_id, "CLEARED")
     with _as(world) as svc:
-        svc.remove_party(prospect_id, party.prospect_party_id)
+        svc.remove_party(prospect_id, party_id)
         assert svc.get_prospect(prospect_id).status == "CLEARED"
         assert svc.parties(prospect_id) == []
         assert _code(lambda: svc.send_engagement(prospect_id)) == "SEARCH_REQUIRED"
