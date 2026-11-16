@@ -109,6 +109,68 @@ def test_refusals(sign_in: Callable[[str], TestClient]) -> None:
     assert dates.status_code == 400 and dates.json()["code"] == "REPORT_DATES_REQUIRED"
 
 
+def test_options_for_managing_partner(world: Engine, sign_in: Callable[[str], TestClient]) -> None:
+    body = _ok(sign_in("MANAGING_PARTNER").get("/api/reports/options"))
+    assert set(body) == {"timekeepers", "clients", "matters", "practice_areas", "trust_accounts"}
+    names = [t["name"] for t in body["timekeepers"]]
+    assert "Eleanor Vance" in names and "Samuel Brandt" in names and len(names) > 2
+    with world.connect() as conn:
+        matter_count = conn.execute(text("select count(*) from matters")).scalar_one()
+        closed = conn.execute(text("select count(*) from matters where status = 'CLOSED'")).scalar_one()
+    assert closed > 0 and len(body["matters"]) == matter_count
+    assert {"id", "number", "title", "client_id"} <= set(body["matters"][0])
+    client_ids = {c["id"] for c in body["clients"]}
+    assert {m["client_id"] for m in body["matters"]} == client_ids
+    assert "Ostrander Marine Supply" in [c["name"] for c in body["clients"]]
+    assert body["practice_areas"] and body["practice_areas"] == sorted(set(body["practice_areas"]))
+    assert body["trust_accounts"] and {"id", "name"} <= set(body["trust_accounts"][0])
+
+
+def test_options_for_walled_associate(world: Engine, sign_in: Callable[[str], TestClient]) -> None:
+    with world.connect() as conn:
+        samuel = str(
+            conn.execute(text("select user_id from users where full_name = 'Samuel Brandt'")).scalar_one()
+        )
+        walled = {
+            str(m)
+            for m in conn.execute(
+                text("select matter_id from ethical_walls where user_id = :u"), {"u": samuel}
+            ).scalars()
+        }
+        ostrander = {
+            str(m)
+            for m in conn.execute(
+                text(
+                    "select m.matter_id from matters m join clients c on c.client_id = m.client_id"
+                    " where c.legal_name = 'Ostrander Marine Supply'"
+                )
+            ).scalars()
+        }
+        matter_count = conn.execute(text("select count(*) from matters")).scalar_one()
+    assert walled and walled <= ostrander
+
+    client = sign_in("ASSOCIATE")
+    assert client.post("/api/session", json={"user_id": samuel}).status_code == 200
+    body = _ok(client.get("/api/reports/options"))
+    assert body["timekeepers"] == [{"id": samuel, "name": "Samuel Brandt"}]
+    matter_ids = {m["id"] for m in body["matters"]}
+    # The Ostrander Marine Supply matter behind the wall is gone; every other matter is listed.
+    assert not walled & matter_ids
+    assert len(matter_ids) == matter_count - len(walled)
+    assert matter_ids & ostrander == ostrander - walled
+    # Ostrander stays a client choice only through its other matter, which is not walled.
+    client_ids = {c["id"] for c in body["clients"]}
+    assert {m["client_id"] for m in body["matters"]} == client_ids
+    ostrander_clients = [c for c in body["clients"] if c["name"] == "Ostrander Marine Supply"]
+    assert bool(ostrander_clients) == bool(ostrander - walled)
+    assert "trust_accounts" in body  # associates hold view_trust
+
+
+def test_options_refused_without_reports(sign_in: Callable[[str], TestClient]) -> None:
+    response = sign_in("LAW_CLERK").get("/api/reports/options")
+    assert response.status_code == 403 and response.json()["code"] == "PERMISSION_DENIED"
+
+
 @pytest.mark.parametrize("spec", REPORTS, ids=[r.key for r in REPORTS])
 def test_every_report_as_json_csv_and_pdf(
     spec: Any, world: Engine, sign_in: Callable[[str], TestClient]
