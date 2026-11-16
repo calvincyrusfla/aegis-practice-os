@@ -181,8 +181,9 @@ def test_every_report_as_json_csv_and_pdf(
     assert body["key"] == spec.key and body["title"] == spec.title
     assert body["filters_text"] and body["generated_at"]
     columns = [c["key"] for c in body["columns"]]
-    # Rows may carry extra keys (ids for linking); every displayed column must have a value.
-    assert all(set(columns) <= set(row) for row in body["rows"])
+    # Rows may carry extra keys (ids for linking) and may leave columns out (subtotal rows
+    # leave cells blank); every row must still fill at least one displayed column.
+    assert all(row and set(columns) & set(row) for row in body["rows"])
     for row in body["rows"]:
         for column in body["columns"]:
             if column["kind"] == "money" and row.get(column["key"]) is not None:

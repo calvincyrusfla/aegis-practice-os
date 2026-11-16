@@ -61,6 +61,7 @@ another batch's unmerged work.
 | 9 | Intake | Intake, conflict search, engagement e-signature; demo prospects. |
 | 10 | Deadlines | Sample Westmark rules, deadline cascade, verification, calendar view; demo deadlines. |
 | 11 | Portal | Client portal with payments, email filing, mobile companion screens, contingency settlement statements; demo portal activity. |
+| 11.5 | Matters and dashboard | The Matters screen (list, matter page with time, billing, A/R and trust tabs) and a firm dashboard for the demo landing page: A/R by age, unbilled time, realization, trust balances with low-retainer alerts, the bill run in progress, upcoming deadlines, conflicts and portal activity. |
 | 12 | Desktop installer | Windows desktop installer with a bundled PostgreSQL 16 database, demo edition preset. |
 | 13 | Guided tour | Per-role tours and scripted scenarios. |
 
