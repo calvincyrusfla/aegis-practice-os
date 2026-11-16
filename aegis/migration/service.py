@@ -14,11 +14,14 @@ The service never commits or rolls back the caller's transaction; it only uses s
 from __future__ import annotations
 
 import calendar
+import csv
 import hashlib
+import io
 import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
+from decimal import Decimal
 from typing import Any, Literal
 from uuid import UUID
 
@@ -28,9 +31,10 @@ from sqlalchemy.orm import Session
 
 from aegis.auth.permissions import Permission
 from aegis.core.ids import uuid7
+from aegis.core.money import to_money
 from aegis.errors import AegisError, NotFound, PermissionDenied, from_db_message
 from aegis.migration.importer import ImportRefused, ImportSettings, write_import
-from aegis.migration.tieout import Figure, TieOut, TieOutRow, compute_tieout
+from aegis.migration.tieout import CountRow, Figure, TieOut, TieOutRow, compute_tieout
 from aegis.migration.timeslips import StagedImport, parse_export
 from aegis.models.migration import UNFINISHED
 from aegis.web.session import SessionUser
@@ -172,6 +176,71 @@ def tieout_json(tieout: TieOut) -> dict[str, Any]:
             for c in tieout.counts
         ],
     }
+
+
+def _amount(value: object, minutes: bool) -> Decimal | int:
+    if minutes:
+        return int(Decimal(str(value or 0)))
+    return to_money(Decimal(str(value or "0")))
+
+
+def _figure_from_json(data: object, minutes: bool = False) -> Figure:
+    figure: Mapping[str, Any] = data if isinstance(data, Mapping) else {}
+    return Figure(_amount(figure.get("timeslips"), minutes), _amount(figure.get("aegis"), minutes))
+
+
+def _row_from_json(data: Mapping[str, Any]) -> TieOutRow:
+    number = data.get("matter_number")
+    return TieOutRow(
+        str(data.get("matter") or ""),
+        None if number is None else str(number),
+        bool(data.get("found", True)),
+        _figure_from_json(data.get("unbilled_time")),
+        _figure_from_json(data.get("unbilled_expenses")),
+        _figure_from_json(data.get("ar_balance")),
+        _figure_from_json(data.get("trust_balance")),
+        _figure_from_json(data.get("total_minutes"), minutes=True),
+        _figure_from_json(data.get("billed_fees")),
+    )
+
+
+def tieout_from_json(data: Mapping[str, Any]) -> TieOut:
+    """The tie-out report kept on an import (``tieout_json``) as a ``TieOut`` again."""
+    return TieOut(
+        date.fromisoformat(str(data["cutover"])),
+        tuple(_row_from_json(r) for r in data.get("rows") or []),
+        _row_from_json(data.get("totals") or {}),
+        tuple(
+            CountRow(
+                str(c.get("file") or ""),
+                int(c.get("in_file") or 0),
+                int(c.get("imported") or 0),
+                str(c.get("detail") or ""),
+            )
+            for c in data.get("counts") or []
+        ),
+        bool(data.get("accepted")),
+    )
+
+
+def _data_rows(content: bytes) -> int:
+    """Number of non-blank records after the header row of a CSV file (0 when unreadable)."""
+    try:
+        records = csv.reader(io.StringIO(content.decode("utf-8-sig", errors="replace"), newline=""))
+        count = sum(1 for record in records if any(cell.strip() for cell in record))
+    except csv.Error:
+        return 0
+    return max(count - 1, 0)
+
+
+@dataclass(frozen=True)
+class StoredFile:
+    """One uploaded file of an import."""
+
+    name: str
+    sha256: str
+    size_bytes: int
+    rows: int
 
 
 def _staged_counts(staged: StagedImport) -> dict[str, int]:
@@ -546,7 +615,49 @@ class TimeslipsImportService:
     def get(self, import_id: UUID) -> ImportOutcome:
         """The import's status, issues and tie-out report."""
         self._need()
+        self._exists(import_id)
         return self._outcome(import_id)
+
+    def current(self) -> ImportOutcome | None:
+        """The firm's unfinished import, else its latest one; None when it has none."""
+        self._need()
+        found = self._execute(
+            "SELECT import_id FROM timeslips_imports WHERE firm_id = :f "
+            f"ORDER BY (status IN ({_UNFINISHED_SQL})) DESC, created_at DESC, import_id DESC LIMIT 1",
+            f=self.user.firm_id,
+        ).scalar_one_or_none()
+        if found is None:
+            return None
+        return self._outcome(UUID(str(found)))
+
+    def files(self, import_id: UUID) -> list[StoredFile]:
+        """The uploaded files of the import, by name, with their data row counts."""
+        self._need()
+        self._exists(import_id)
+        rows = self._execute(
+            "SELECT filename, sha256, size_bytes, content FROM timeslips_import_files "
+            "WHERE import_id = :i AND firm_id = :f ORDER BY filename",
+            i=import_id,
+            f=self.user.firm_id,
+        ).tuples().all()
+        return [
+            StoredFile(str(name), str(digest), int(size), _data_rows(bytes(content)))
+            for name, digest, size, content in rows
+        ]
+
+    def report(self, import_id: UUID) -> TieOut | None:
+        """The tie-out report of the import's last dry run or commit; None before the first one."""
+        outcome = self.get(import_id)
+        return None if outcome.tieout is None else tieout_from_json(outcome.tieout)
+
+    def _exists(self, import_id: UUID) -> None:
+        found = self._execute(
+            "SELECT 1 FROM timeslips_imports WHERE import_id = :i AND firm_id = :f",
+            i=import_id,
+            f=self.user.firm_id,
+        ).scalar_one_or_none()
+        if found is None:
+            raise NotFound("NOT_FOUND", "That Timeslips import does not exist. Upload the files again.")
 
     def stage(self, files: Mapping[str, bytes]) -> ImportOutcome:
         """Keep the uploaded files and the parser's issues on a new ``STAGED`` import.
@@ -723,7 +834,9 @@ __all__ = [
     "SANDBOX_FIRM_NAME",
     "ImportIssue",
     "ImportOutcome",
+    "StoredFile",
     "TimeslipsImportService",
     "cutover_issues",
+    "tieout_from_json",
     "tieout_json",
 ]
