@@ -366,7 +366,7 @@ async function route() {
   const sections = visibleSections(currentMe.permissions);
   const main = document.getElementById('main');
   if (!main) return;
-  const wanted = window.location.hash.replace(/^#\/?/, '');
+  const wanted = window.location.hash.replace(/^#\/?/, '').split(/[/?]/)[0];
   const section = sections.find((s) => s.id === wanted) ?? sections[0];
 
   for (const link of document.querySelectorAll('.nav a')) {

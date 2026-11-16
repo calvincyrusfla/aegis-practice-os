@@ -1,0 +1,93 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  buildHash,
+  buildQuery,
+  defaultFilters,
+  formatCell,
+  groupCatalog,
+  lastMonthRange,
+  mergeFilters,
+  missingRequired,
+  parseHash,
+  parseList,
+} from '../../aegis/web/static/js/reports/reports-model.js';
+
+const summary = {
+  key: 'time_summary',
+  title: 'Time summary',
+  group: 'Time',
+  filters: ['date_range', 'timekeepers', 'group_by'],
+  group_by_options: ['timekeeper', 'client'],
+};
+
+test('groupCatalog orders known groups first', () => {
+  const groups = groupCatalog([
+    { key: 'a', title: 'B', group: 'Trust' },
+    { key: 'b', title: 'Z', group: 'Time' },
+    { key: 'c', title: 'A', group: 'Time' },
+  ]);
+  assert.deepEqual(groups.map((g) => g.group), ['Time', 'Trust']);
+  assert.deepEqual(groups[0].reports.map((r) => r.key), ['c', 'b']);
+});
+
+test('lastMonthRange handles January and leap years', () => {
+  assert.deepEqual(lastMonthRange('2026-11-15'), { from: '2026-10-01', to: '2026-10-31' });
+  assert.deepEqual(lastMonthRange('2026-01-05'), { from: '2025-12-01', to: '2025-12-31' });
+  assert.deepEqual(lastMonthRange('2024-03-10'), { from: '2024-02-01', to: '2024-02-29' });
+});
+
+test('defaultFilters set dates and first group_by', () => {
+  const f = defaultFilters(summary, '2026-11-15');
+  assert.equal(f.date_from, '2026-10-01');
+  assert.equal(f.date_to, '2026-10-31');
+  assert.equal(f.as_of, '');
+  assert.equal(f.group_by, 'timekeeper');
+  assert.equal(defaultFilters({ filters: ['as_of'] }, '2026-11-15').as_of, '2026-11-15');
+});
+
+test('buildQuery repeats list params and only sends the report filters', () => {
+  const f = { ...defaultFilters(summary, '2026-11-15'), timekeeper_id: ['t1', 't2'], client_id: ['c1'] };
+  assert.equal(
+    buildQuery(summary, f),
+    'date_from=2026-10-01&date_to=2026-10-31&timekeeper_id=t1&timekeeper_id=t2&group_by=timekeeper',
+  );
+});
+
+test('hash round trip', () => {
+  const f = { ...defaultFilters(summary, '2026-11-15'), timekeeper_id: ['t1', 't2'] };
+  const hash = buildHash('time_summary', f, summary);
+  const parsed = parseHash(hash);
+  assert.equal(parsed.key, 'time_summary');
+  assert.deepEqual(parsed.filters.timekeeper_id, ['t1', 't2']);
+  assert.equal(parsed.filters.group_by, 'timekeeper');
+  assert.deepEqual(mergeFilters(summary, parsed.filters, '2026-11-15'), f);
+  assert.deepEqual(parseHash('#/reports'), { key: '', filters: {} });
+  assert.equal(parseHash('#/billing/x').key, '');
+});
+
+test('mergeFilters repairs a bad group_by', () => {
+  assert.equal(mergeFilters(summary, { group_by: 'nope' }).group_by, 'timekeeper');
+});
+
+test('missingRequired', () => {
+  assert.match(missingRequired({ key: 'trust_ledger', filters: ['matter'] }, { matter_id: [] }), /matter/i);
+  assert.equal(missingRequired(summary, defaultFilters(summary)), '');
+});
+
+test('parseList', () => {
+  assert.deepEqual(parseList('a, b  a;c'), ['a', 'b', 'c']);
+});
+
+test('formatCell by kind', () => {
+  assert.equal(formatCell('1234.5', 'money'), '$1,234.50');
+  assert.equal(formatCell('-12', 'money'), '-$12.00');
+  assert.equal(formatCell('0.005', 'money'), '$0.01');
+  assert.equal(formatCell(90, 'minutes'), '1.50');
+  assert.equal(formatCell('87.5', 'percent'), '87.5%');
+  assert.equal(formatCell('2026-10-01', 'date'), '1 Oct 2026');
+  assert.equal(formatCell(null, 'money'), '');
+  assert.equal(formatCell(undefined, 'text'), '');
+  assert.equal(formatCell('abc', 'text'), 'abc');
+});
