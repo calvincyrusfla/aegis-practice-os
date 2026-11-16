@@ -313,22 +313,32 @@ def test_trust_journal_ties_to_the_accounting_journal(demo: Demo) -> None:
 
 
 def test_time_summary_billed_value_is_the_invoice_fee_lines(demo: Demo) -> None:
+    # Hybrid matters are excluded: time within the included hours is covered by the flat HYBRID line.
+    hybrid = {
+        r[0]
+        for r in _rows(demo.engine, "SELECT matter_number FROM matters WHERE billing_arrangement = 'HYBRID'")
+    }
+    sql = (
+        "SELECT COALESCE(sum(il.amount), 0) FROM invoice_lines il"
+        " JOIN invoices i ON i.invoice_id = il.invoice_id"
+        " JOIN time_entries t ON t.entry_id = il.time_entry_id"
+        " JOIN matters m ON m.matter_id = t.matter_id"
+        " WHERE t.status = 'BILLED' AND t.entry_date BETWEEN :s AND :e"
+        " AND i.status IN ('ISSUED', 'SENT') AND i.credit_of_invoice_id IS NULL"
+        " AND (m.billing_arrangement = 'HYBRID') = :h"
+    )
     checked = 0
     for month in _months(demo.calendar):
         end = month_end(month)
         filters = ReportFilters(date_from=month, date_to=end)
         detail = _run(demo, time_detail, filters)
-        billed_amount = sum((_dec(r["amount"]) for r in detail.rows if r["status"] == "BILLED"), ZERO)
-        lines = _money(
-            demo.engine,
-            "SELECT COALESCE(sum(il.amount), 0) FROM invoice_lines il"
-            " JOIN invoices i ON i.invoice_id = il.invoice_id"
-            " JOIN time_entries t ON t.entry_id = il.time_entry_id"
-            " WHERE t.status = 'BILLED' AND t.entry_date BETWEEN :s AND :e"
-            " AND i.status IN ('ISSUED', 'SENT') AND i.credit_of_invoice_id IS NULL",
-            {"s": month, "e": end},
-        )
-        assert billed_amount == lines, month
+        billed = [r for r in detail.rows if r["status"] == "BILLED"]
+        plain = sum((_dec(r["amount"]) for r in billed if r["matter_number"] not in hybrid), ZERO)
+        hybrid_value = sum((_dec(r["amount"]) for r in billed if r["matter_number"] in hybrid), ZERO)
+        lines = _money(demo.engine, sql, {"s": month, "e": end, "h": False})
+        hybrid_lines = _money(demo.engine, sql, {"s": month, "e": end, "h": True})
+        assert plain == lines, month
+        assert hybrid_value >= hybrid_lines, month
         if lines:
             checked += 1
     assert checked, "no month has billed time"
