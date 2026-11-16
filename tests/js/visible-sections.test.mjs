@@ -12,6 +12,12 @@ test('SECTIONS lists Time review between Time and Matters', () => {
   assert.deepEqual(review.anyOf, ['record_time']);
 });
 
+test('Reports needs run_reports', () => {
+  const reports = SECTIONS.find((section) => section.id === 'reports');
+  assert.deepEqual(reports.anyOf, ['run_reports']);
+  assert.deepEqual(ids(visibleSections(['run_reports'])), ['reports']);
+});
+
 test('visibleSections shows the time screens to people who record time', () => {
   assert.deepEqual(ids(visibleSections(['record_time'])), ['my-day', 'time', 'review', 'matters']);
 });
