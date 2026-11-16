@@ -115,6 +115,9 @@ def test_realization_by_timekeeper_and_matter(world: dict[str, Any]) -> None:
         "AND t.status IN ('RELEASED', 'BILLED') AND t.is_billable",
     )
     assert result.totals["billed_value"] == billed
+    assert [c.key for c in result.columns][1:3] == ["standard_value", "unbilled_value"]
+    assert result.totals["unbilled_value"] == sum((r["unbilled_value"] for r in result.rows), Decimal(0))
+    assert result.totals["unbilled_value"] >= 0
 
 
 def test_collections_totals(world: dict[str, Any]) -> None:
