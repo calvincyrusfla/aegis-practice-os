@@ -197,8 +197,6 @@ def billing_register(
 # ------------------------------------------------------------------ realization
 
 REALIZATION_COLUMNS = (
-    Column("group_key", "Group", "text"),
-    Column("group_label", "Name", "text"),
     Column("standard_value", "Standard value", "money"),
     Column("billed_value", "Billed value", "money"),
     Column("collected_value", "Collected value", "money"),
@@ -337,7 +335,10 @@ def realization(session: Session, user: SessionUser, filters: ReportFilters) -> 
         key="realization",
         title="Realization",
         filters=filters,
-        columns=REALIZATION_COLUMNS,
+        columns=(
+            Column("group_label", "Timekeeper" if by_timekeeper else "Matter", "text"),
+            *REALIZATION_COLUMNS,
+        ),
         rows=tuple(rows),
         totals=_realization_cells(sums[0], sums[1], sums[2]),
         generated_at=_now(),

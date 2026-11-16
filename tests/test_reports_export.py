@@ -103,6 +103,18 @@ def test_raw_cells() -> None:
     assert raw_cell(Column("d", "D", "date"), date(2026, 10, 1)) == "2026-10-01"
     assert raw_cell(Column("p", "P", "percent"), D("87.5")) == "87.5"
     assert raw_cell(Column("c", "C", "count"), 1234) == "1234"
+    assert raw_cell(Column("v", "V", "decimal"), D("2.25")) == "2.3"
+
+
+def test_decimal_kind() -> None:
+    col = Column("v", "V", "decimal")
+    assert col.align == "right"
+    assert format_cell(col, D("3.14")) == "3.1"
+    assert format_cell(col, D("2.25")) == "2.3"
+    assert format_cell(col, 4) == "4.0"
+    assert format_cell(col, None) == ""
+    with pytest.raises(TypeError):
+        format_cell(col, 1.5)
 
 
 def test_filters_describe() -> None:

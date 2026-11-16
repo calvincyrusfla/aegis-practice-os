@@ -13,7 +13,8 @@ A/R terms and the aging rule come from `docs/ar-rules.md`; trust terms from `doc
   per row, and totals add the rounded row amounts, never the unrounded ones.
 - **Column kinds:** `text`, `date`, `minutes` (integer, shown as minutes in CSV/JSON),
   `hours` (minutes shown as hours, 2 decimals), `money`, `percent` (ratio shown as a percent
-  with 2 decimals; the stored value is a ratio, e.g. 0.8125), `count`, `flag` (true/false).
+  with 2 decimals; the stored value is a ratio, e.g. 0.8125), `count`, `decimal` (a Decimal or
+  integer shown with 1 decimal, round half up), `flag` (true/false).
 - Each column has a stable `key` (snake_case, used in JSON/CSV headers), a `label` (screen and
   PDF header) and a `kind`.
 - **Date filters** are inclusive: `date_from` and `date_to` (or `as_of` for point-in-time
@@ -66,16 +67,16 @@ UTBMS task and activity code (e.g. `L110 A101`), blank when none.
 
 | key | label | kind |
 |-----|-------|------|
-| group_key | Group | text |
-| group_label | Name | text |
+| group_label | Timekeeper, Client, Matter or Practice area (named after `group_by`) | text |
 | worked_minutes | Worked | hours |
 | billable_minutes | Billable | hours |
 | non_billable_minutes | Non-billable | hours |
 | standard_value | Value at standard rate | money |
 | billed_value | Value at billed rate | money |
 
-`group_key` is the ID or code of the group and `group_label` its display name (timekeeper name;
-client name; matter number and name; practice area name).
+`group_label` is the group's display name (timekeeper name; client name; matter number and name;
+practice area name). Rows also carry `group_key` (the ID or code) for the API, but it is not a
+column and never appears on screen or in exports.
 
 **Formulas:** `worked_minutes` = sum of all entry minutes; `billable_minutes` = sum of billable
 minutes; `non_billable_minutes = worked_minutes - billable_minutes`. `standard_value` = sum over
@@ -105,7 +106,7 @@ timekeepers, or timekeepers with entries in the range.
 | billable_hours | Billable | hours |
 | billable_pct | Billable % | percent |
 | target_pct | % of target | percent |
-| avg_days_to_release | Avg days to release | count |
+| avg_days_to_release | Avg days to release | decimal |
 
 **Formulas:** `work_days` = weekdays (Monday to Friday) in the range that are not firm holidays
 and on which the timekeeper was employed. `target_hours` = `work_days * 7.50` (firm default
@@ -113,8 +114,7 @@ and on which the timekeeper was employed. `target_hours` = `work_days * 7.50` (f
 `billable_hours` come from the timekeeper's `RELEASED` and `BILLED` entries in the range.
 `billable_pct = billable_minutes / worked_minutes`. `target_pct = billable_minutes /
 target_minutes`. `avg_days_to_release` = average over those entries of (release date - entry
-date) in whole days, shown with one decimal (kind `count` with 1 decimal is the only exception to
-integer counts); `null` when the timekeeper has no released entries.
+date) in whole days, shown with one decimal (kind `decimal`); `null` when the timekeeper has no released entries.
 
 **Sort:** `timekeeper` name.
 
@@ -161,8 +161,7 @@ included as negatives.
 
 | key | label | kind |
 |-----|-------|------|
-| group_key | Group | text |
-| group_label | Name | text |
+| group_label | Timekeeper or Matter (named after `group_by`) | text |
 | standard_value | Standard value | money |
 | billed_value | Billed value | money |
 | collected_value | Collected value | money |
