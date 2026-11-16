@@ -9,6 +9,8 @@ from __future__ import annotations
 import csv
 import io
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -28,6 +30,7 @@ from aegis.migration.importer import (
 from aegis.migration.samples import CUTOVER, build_sample
 from aegis.migration.tieout import compute_tieout
 from aegis.migration.timeslips import Issue, StagedImport, parse_export
+from aegis.tenancy import firm_session
 
 
 @dataclass(frozen=True)
@@ -79,9 +82,25 @@ def data_rows(files: dict[str, str], name: str) -> int:
     return len(list(csv.reader(io.StringIO(files[name], newline="")))) - 1
 
 
+@contextmanager
+def app_session(session: Session, firm: Firm) -> Iterator[Session]:
+    """A session for ``firm`` running as the aegis_app role, as the web app runs it.
+
+    It joins the test's transaction through a savepoint, so the test still rolls everything back.
+    """
+    connection = session.connection()
+    try:
+        with connection.begin_nested(), firm_session(connection, firm.firm, firm.user) as app:
+            yield app
+    finally:
+        session.execute(text("RESET ROLE"))
+
+
 def run_import(session: Session, firm: Firm, staged: StagedImport, cutover: date) -> WriteResult:
+    """Import as aegis_app: it cannot insert trust rows directly, only through the import function."""
     settings = ImportSettings(cutover, firm.operating, firm.trust)
-    return write_import(session, firm.firm, firm.user, staged, settings, uuid.uuid4())
+    with app_session(session, firm) as app:
+        return write_import(app, firm.firm, firm.user, staged, settings, uuid.uuid4())
 
 
 def count(session: Session, table: str, firm: uuid.UUID, where: str = "true") -> int:
@@ -276,5 +295,18 @@ def test_trust_rows_need_a_trust_account(db_session: Session) -> None:
     firm = make_firm(db_session)
     staged = staged_sample(sample_files())
     settings = ImportSettings(CUTOVER, firm.operating, None)
-    with pytest.raises(ValueError, match="TRUST_ACCOUNT_REQUIRED"):
-        write_import(db_session, firm.firm, firm.user, staged, settings, "x")
+    with pytest.raises(ValueError, match="TRUST_ACCOUNT_REQUIRED"), app_session(db_session, firm) as app:
+        write_import(app, firm.firm, firm.user, staged, settings, "x")
+
+
+@pytest.mark.db
+def test_app_role_cannot_insert_trust_rows_directly(db_session: Session) -> None:
+    firm = make_firm(db_session)
+    with pytest.raises(DBAPIError, match="permission denied"), app_session(db_session, firm) as app:
+        app.execute(
+            text(
+                "INSERT INTO trust_deposit_clearances (firm_id, entry_id, cleared_at, cleared_by) "
+                "VALUES (:f, :e, now(), :u)"
+            ),
+            {"f": firm.firm, "e": uuid.uuid4(), "u": firm.user},
+        )
