@@ -47,6 +47,7 @@ from aegis.models.portal import (
     SettlementLine,
     SettlementStatement,
 )
+from aegis.models.technician import FirmBranding, SupportSession, TechnicianAccount, TechnicianActivity
 from aegis.models.time import ActivitySignal, TimeEntry, Timer
 from aegis.models.trust import BankAccount, MatterTrustBalance, TrustLedgerEntry
 from aegis.models.trust_ops import TrustDepositClearance, TrustDisbursementRequest, TrustHoldPeriod
@@ -81,6 +82,7 @@ __all__ = [
     "Expense",
     "FiledEmail",
     "Firm",
+    "FirmBranding",
     "GuidelineSetRow",
     "Invoice",
     "InvoiceAdjustment",
@@ -111,6 +113,9 @@ __all__ = [
     "SettlementLine",
     "SettlementStatement",
     "SignatureRequest",
+    "SupportSession",
+    "TechnicianAccount",
+    "TechnicianActivity",
     "TimeEntry",
     "Timer",
     "TimeslipsImport",
