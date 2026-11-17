@@ -8,7 +8,7 @@ $ErrorActionPreference = 'Stop'
 
 # Pin: one exact version and its SHA-256 (hex). Update both together.
 $PgVersion = '16.4-1'
-$PgSha256  = ''   # PIN ME: paste the SHA-256 of the zip; the build fails (and prints the real hash) until set.
+$PgSha256  = '3508d8f085bc3980f38211a82e3f31e5fcae9952105d3dc2f8be67b64a822baa'   # SHA-256 of the zip (first GitHub Actions build, run 44017383867).
 $PgUrl     = "https://get.enterprisedb.com/postgresql/postgresql-$PgVersion-windows-x64-binaries.zip"
 
 $work = Join-Path ([IO.Path]::GetTempPath()) ("aegis-pg-" + [guid]::NewGuid().ToString('N'))
