@@ -18,7 +18,8 @@ import {
   validateAllocations,
 } from './checkout-model.js';
 
-const CSS = '/static/css/checkout.css';
+// Same path style as /css/portal.css in portal/index.html; ensureStylesheet adds the <link> once.
+const CSS = '/css/checkout.css';
 const FOCUSABLE = 'button, input, select, textarea, [href], [tabindex]:not([tabindex="-1"])';
 
 function message(error) {
@@ -37,10 +38,15 @@ export function openPayDialog({ api, invoices, onStarted }) {
   const errorBox = h('p', { class: 'checkout__error', role: 'alert' });
   const totalOut = h('strong', { class: 'checkout__total' });
   const feeOut = h('span', { class: 'checkout__fee' });
-  const payButton = h('button', { type: 'submit', class: 'button button--primary' }, 'Pay');
+  const payButton = h('button', { type: 'submit', class: 'button button--primary primary' }, 'Pay');
 
   const rows = open.map((inv, i) => {
-    const check = h('input', { type: 'checkbox', id: `${uid}-c${i}`, checked: true });
+    const check = h('input', {
+      type: 'checkbox',
+      id: `${uid}-c${i}`,
+      checked: true,
+      'aria-label': ('Pay invoice ' + text(inv.invoice_number)).trim(),
+    });
     const amount = h('input', {
       type: 'text',
       inputmode: 'decimal',
@@ -102,13 +108,13 @@ export function openPayDialog({ api, invoices, onStarted }) {
     ),
   );
 
-  const cancel = h('button', { type: 'button', class: 'button' }, 'Cancel');
+  const cancel = h('button', { type: 'button', class: 'button secondary' }, 'Cancel');
   const form = h(
     'form',
     { class: 'checkout__form', novalidate: true },
     h(
       'table',
-      { class: 'checkout__table' },
+      { class: 'checkout__table checkout__table--pay' },
       h('caption', { class: 'checkout__sr' }, 'Open invoices'),
       h(
         'thead',
@@ -116,11 +122,11 @@ export function openPayDialog({ api, invoices, onStarted }) {
         h(
           'tr',
           {},
-          h('th', { scope: 'col' }, 'Pay'),
+          h('th', { scope: 'col' }, h('span', { class: 'checkout__sr' }, 'Pay')),
           h('th', { scope: 'col' }, 'Invoice'),
           h('th', { scope: 'col' }, 'Due'),
-          h('th', { scope: 'col' }, 'Balance'),
-          h('th', { scope: 'col' }, 'Amount'),
+          h('th', { scope: 'col', class: 'checkout__num' }, 'Balance'),
+          h('th', { scope: 'col', class: 'checkout__num' }, 'Amount'),
         ),
       ),
       h(
@@ -132,14 +138,22 @@ export function openPayDialog({ api, invoices, onStarted }) {
             {},
             h(
               'td',
-              {},
-              r.check,
-              h('label', { class: 'checkout__sr', for: `${uid}-c${i}` }, 'Pay this invoice'),
+              { class: 'checkout__paycell' },
+              h(
+                'span',
+                { class: 'checkout__payline' },
+                r.check,
+                h('label', { for: `${uid}-c${i}`, 'aria-hidden': 'true' }, 'Pay'),
+              ),
             ),
-            h('td', {}, text(r.inv.invoice_number, 'Invoice')),
-            h('td', {}, longDate(r.inv.due_date)),
-            h('td', {}, moneyFromCents(toCents(r.inv.balance))),
-            h('td', {}, r.amount),
+            h('td', { class: 'checkout__invoice' }, text(r.inv.invoice_number, 'Invoice')),
+            h('td', { class: 'checkout__due', 'data-label': 'Due' }, longDate(r.inv.due_date)),
+            h(
+              'td',
+              { class: 'checkout__num checkout__balance', 'data-label': 'Balance' },
+              moneyFromCents(toCents(r.inv.balance) ?? 0),
+            ),
+            h('td', { class: 'checkout__num checkout__amountcell' }, r.amount),
           ),
         ),
       ),
@@ -259,7 +273,7 @@ async function presenterAvailable() {
 /** Render the simulated checkout page into container. */
 export function renderCheckout(container, { checkoutId, api, me }) {
   ensureStylesheet(CSS);
-  const root = h('section', { class: 'checkout', 'aria-labelledby': 'checkout-title' });
+  const root = h('section', { class: 'checkout card', 'aria-labelledby': 'checkout-title' });
   container.replaceChildren(root);
   let timer = null;
   let presenter = false;
@@ -290,7 +304,8 @@ export function renderCheckout(container, { checkoutId, api, me }) {
     let body;
     if (kind !== 'settle') {
       const fallback = kind === 'fail' ? DEFAULT_FAIL_REASON : DEFAULT_RETURN_REASON;
-      const reason = await askReason(kind === 'fail' ? 'Fail this payment' : 'Return this payment', fallback);
+      const title = kind === 'fail' ? 'Fail this payment' : 'Return this payment';
+      const reason = await askReason(title, fallback);
       if (reason === null) return;
       body = { reason };
     }
@@ -307,29 +322,31 @@ export function renderCheckout(container, { checkoutId, api, me }) {
       ? Object.entries(presenterActions(status))
           .filter(([, on]) => on)
           .map(([kind]) =>
-            h('button', { type: 'button', class: 'button', onclick: () => act(kind) },
+            h('button', { type: 'button', class: 'button secondary', onclick: () => act(kind) },
               kind === 'settle' ? 'Settle' : kind === 'fail' ? 'Fail' : 'Return'),
           )
       : [];
     root.replaceChildren(
       h('h1', { id: 'checkout-title' }, 'Online payment' + who),
-      h('p', { class: 'checkout__status checkout__status--' + status.toLowerCase(), role: 'status' },
-        statusLabel(status, c.failure_reason)),
+      h('p', { class: 'checkout__statusline', role: 'status' },
+        h('span', { class: 'checkout__status checkout__status--' + (status.toLowerCase() || 'unknown') },
+          statusLabel(status, c.failure_reason))),
       h('dl', { class: 'checkout__facts' },
         h('dt', {}, 'Amount'), h('dd', {}, moneyFromCents(toCents(c.amount) ?? 0)),
         h('dt', {}, 'Method'), h('dd', {}, methodLabel(c.method)),
-        h('dt', {}, 'Started'), h('dd', {}, longDate(c.started_at)),
+        h('dt', {}, 'Started'), h('dd', {}, longDate(c.started_at) || '—'),
       ),
-      h('table', { class: 'checkout__table' },
+      h('table', { class: 'checkout__table checkout__table--paid' },
         h('caption', {}, 'Invoices paid'),
         h(
           'thead',
           {},
-          h('tr', {}, h('th', { scope: 'col' }, 'Invoice'), h('th', { scope: 'col' }, 'Amount')),
+          h('tr', {}, h('th', { scope: 'col' }, 'Invoice'),
+            h('th', { scope: 'col', class: 'checkout__num' }, 'Amount')),
         ),
         h('tbody', {}, (c.invoices ?? []).map((line) =>
           h('tr', {}, h('td', {}, text(line.invoice_number, 'Invoice')),
-            h('td', {}, moneyFromCents(toCents(line.amount) ?? 0)))),
+            h('td', { class: 'checkout__num' }, moneyFromCents(toCents(line.amount) ?? 0)))),
         ),
       ),
       h('p', { class: 'muted' }, FEE_NOTE),
