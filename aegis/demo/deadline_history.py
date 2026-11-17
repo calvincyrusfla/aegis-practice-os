@@ -26,6 +26,7 @@ from aegis.deadlines.calc import (
     compute_deadlines,
     compute_due,
     is_court_day,
+    next_court_day,
 )
 from aegis.deadlines.rules import (
     AMENDED_COMPLAINT_SERVED,
@@ -455,7 +456,7 @@ class _Builder:
         self._fixed(
             employment,
             title=EXPERT_DISCLOSURE_TITLE,
-            due=anchor + timedelta(days=3),
+            due=next_court_day(anchor + timedelta(days=3)),
             assigned="PR",
             rule=None,
             outcome="UNVERIFIED",
@@ -463,7 +464,7 @@ class _Builder:
         self._fixed(
             insurance,
             title="Answer to amended complaint due",
-            due=anchor + timedelta(days=6),
+            due=next_court_day(anchor + timedelta(days=6)),
             assigned="SB",
             rule=(AMENDED_COMPLAINT_SERVED, "ANSWER_AMENDED", None),
             outcome="VERIFIED",
