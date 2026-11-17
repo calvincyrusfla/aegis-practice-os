@@ -214,6 +214,20 @@ export async function render(container, ctx) {
     await load();
   }
 
+  async function openFileEmail() {
+    try {
+      const { openFileEmailDialog } = await import('../time/file-email.js');
+      openFileEmailDialog({
+        api: ctx.api,
+        toast: ctx.toast,
+        demo: Boolean(ctx.me?.is_demo),
+        onFiled: () => load(),
+      });
+    } catch (error) {
+      fail(error);
+    }
+  }
+
   function tile(label, value, note, extra) {
     return h(
       'div',
@@ -320,9 +334,15 @@ export async function render(container, ctx) {
     const releaseBtn = h('button', { type: 'button', class: 'button button--primary' }, 'Release day');
     releaseBtn.addEventListener('click', releaseDay);
 
+    let fileEmailBtn = null;
+    if ((ctx.me?.permissions ?? []).includes('record_time')) {
+      fileEmailBtn = h('button', { type: 'button', class: 'button review__file-email' }, 'File an email');
+      fileEmailBtn.addEventListener('click', openFileEmail);
+    }
+
     const drafts = state.review.drafts || [];
     root.replaceChildren(
-      h('div', { class: 'review__head' }, h('h1', {}, longHeading(state.review.date)), picker),
+      h('div', { class: 'review__head' }, h('h1', {}, longHeading(state.review.date)), picker, fileEmailBtn),
       h(
         'div',
         { class: 'review__bar' },
