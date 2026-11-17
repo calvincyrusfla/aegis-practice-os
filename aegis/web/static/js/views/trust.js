@@ -1,12 +1,13 @@
-// Trust: tabs for Balances, Approvals and Reconciliation. Pure logic lives in ../trust/trust-model.js.
-// The matter ledger and the reconciliation screen are separate modules loaded with import(), so the
-// balances and approvals still work if one of them is missing.
+// Trust: tabs for Balances, Approvals, Reconciliation and Settlements. Pure logic lives in
+// ../trust/trust-model.js. The matter ledger, the reconciliation screen and the closing statements are
+// separate modules loaded with import(), so the balances and approvals still work if one is missing.
 
 import { formatDate, formatMoney } from '../format.js';
 import { confirmDialog, ensureStylesheet, h } from '../ui.js';
 import {
   REQUEST_TYPE_LABELS,
   SELF_APPROVAL_TEXT,
+  TABS,
   errorText,
   filterMatters,
   isBelowMinimum,
@@ -56,7 +57,27 @@ const TAB_LABELS = [
   ['balances', 'Balances'],
   ['approvals', 'Approvals'],
   ['reconciliation', 'Reconciliation'],
+  ['settlements', 'Settlements'],
 ];
+
+// parseTrustHash and trustHash read the shared TABS list; make sure every tab here is in it, so
+// '#/trust?tab=settlements' round-trips like the other tabs.
+for (const [tab] of TAB_LABELS) if (!TABS.includes(tab)) TABS.push(tab);
+
+const PANEL_MODULES = {
+  reconciliation: {
+    load: () => import('../trust/reconciliation-panel.js'),
+    renderer: (mod) => mod?.renderReconciliationPanel ?? mod?.render,
+    title: 'Reconciliation',
+    loading: 'Loading reconciliation…',
+  },
+  settlements: {
+    load: () => import('../trust/settlements-panel.js'),
+    renderer: (mod) => mod?.renderSettlementsPanel,
+    title: 'Settlements',
+    loading: 'Loading closing statements…',
+  },
+};
 
 export async function render(container, ctx) {
   unmount();
@@ -129,32 +150,37 @@ export async function render(container, ctx) {
     if (tab !== 'balances') state.matterId = null;
     syncHash();
     drawTabs();
+    showTab(tab);
+  }
+
+  function showTab(tab) {
     if (tab === 'approvals') showApprovals();
-    else if (tab === 'reconciliation') showReconciliation();
+    else if (PANEL_MODULES[tab]) showPanel(tab);
     else showBalances();
   }
 
-  // ---- Reconciliation tab ----
+  // ---- Reconciliation and Settlements tabs (modules loaded on demand) ----
 
-  async function showReconciliation() {
-    const panel = h('div', { class: 'trust__reconciliation' }, h('p', { class: 'muted' }, 'Loading reconciliation…'));
+  async function showPanel(tab) {
+    const spec = PANEL_MODULES[tab];
+    const panel = h('div', { class: 'trust__' + tab }, h('p', { class: 'muted' }, spec.loading));
     body.replaceChildren(panel);
     const token = ++panelToken;
     let mod;
     try {
-      mod = await import('../trust/reconciliation-panel.js');
+      mod = await spec.load();
     } catch {
       mod = null;
     }
     if (!alive || token !== panelToken) return;
-    const renderer = mod && (mod.renderReconciliationPanel ?? mod.render);
+    const renderer = spec.renderer(mod);
     if (typeof renderer !== 'function') {
       panel.replaceChildren(
         h(
           'div',
           { class: 'card' },
-          h('h2', {}, 'Reconciliation'),
-          h('p', {}, 'Reconciliation could not be loaded'),
+          h('h2', {}, spec.title),
+          h('p', {}, spec.title + ' could not be loaded'),
           h('p', { class: 'muted' }, 'Reload the page to try again.'),
         ),
       );
@@ -517,7 +543,5 @@ export async function render(container, ctx) {
   };
 
   drawTabs();
-  if (state.tab === 'approvals') showApprovals();
-  else if (state.tab === 'reconciliation') showReconciliation();
-  else showBalances();
+  showTab(state.tab);
 }
