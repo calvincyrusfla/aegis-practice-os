@@ -906,6 +906,31 @@ technician cookie acts as this user with read-only permissions (`view_all_matter
 is refused with `403 SUPPORT_READ_ONLY`, and each GET under `/api/` writes a `DATA_VIEW` row in
 `technician_activity` (at most one per path per minute).
 
+## E-billing (migration 0020)
+
+### ebilling_submissions
+
+Migration `0020_ebilling_submissions`. One row per LEDES file sent to the simulated e-billing
+portal for an invoice, with the portal's answer. Firm-scoped with row-level security and the audit
+trigger. Insert-only (`EBILLING_SUBMISSION_IMMUTABLE` on update or delete; `aegis_app` has SELECT
+and INSERT only): a fixed invoice is submitted again as a new row.
+
+| Column | Type | Rule |
+|--------|------|------|
+| submission_id | UUID | Primary key |
+| firm_id | UUID | Required |
+| invoice_id | UUID | References `invoices` |
+| portal_name | VARCHAR(80) | Default `Simulated LEDES portal` |
+| ledes_text | TEXT | Required; the LEDES 1998B file as sent |
+| submitted_by | UUID | Optional, references `users` |
+| submitted_at | TIMESTAMPTZ | Default now |
+| status | VARCHAR | `SUBMITTED`, `ACCEPTED`, `REJECTED`; default `SUBMITTED` |
+| decided_at | TIMESTAMPTZ | Empty exactly when `SUBMITTED`; not before `submitted_at` |
+| reason | TEXT | Required (not blank) when `REJECTED` |
+| line_results | JSONB | A list, default `[]`: one object per LEDES line with `line`, `type`, `timekeeper`, `task_code`, `activity_code`, `rate`, `total`, `status` (`PASSED` or `FAILED`) and `messages` |
+
+Index on `(firm_id, invoice_id, submitted_at)`.
+
 ## Row-level security
 
 Every table except `firms` has `firm_id`, and row-level security is on for all of them. The
@@ -925,7 +950,7 @@ trust movement goes through the posting functions, which `aegis_app` may execute
 0004; the time entry guard trigger limits what may change. The billing tables from 0005 allow
 full read and write (the expense and invoice guards limit changes), except
 `invoice_number_counters`, which allows only SELECT: numbers come from
-`aegis_next_invoice_number`.
+`aegis_next_invoice_number`. `ebilling_submissions` (0020) allows only SELECT and INSERT.
 
 ## Audit
 

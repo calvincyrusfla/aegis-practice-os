@@ -79,6 +79,7 @@ def test_metadata_has_every_core_table() -> None:
         "technician_accounts",
         "support_sessions",
         "technician_activity",
+        "ebilling_submissions",
     }
     assert expected <= set(metadata.tables)
     assert "pending_amount" in metadata.tables["matter_trust_balances"].c
@@ -130,11 +131,19 @@ def test_upgrade_downgrade_upgrade(pg_admin_url: str) -> None:
                     ).scalar_one()
                     assert present is not None
                     head = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-                    assert head == "0019_support_viewer"
+                    assert head == "0020_ebilling_submissions"
                     can_delete = connection.execute(
                         text("SELECT has_table_privilege('aegis_app', 'calendar_events', 'DELETE')")
                     ).scalar_one()
                     assert can_delete is True
+                    submissions = {
+                        privilege: connection.execute(
+                            text("SELECT has_table_privilege('aegis_app', 'ebilling_submissions', :p)"),
+                            {"p": privilege},
+                        ).scalar_one()
+                        for privilege in ("SELECT", "INSERT", "UPDATE", "DELETE")
+                    }
+                    assert submissions == {"SELECT": True, "INSERT": True, "UPDATE": False, "DELETE": False}
             finally:
                 engine.dispose()
             command.downgrade(alembic_config(url), "0007_trust_reconciliation")

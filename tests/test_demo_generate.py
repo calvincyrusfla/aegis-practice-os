@@ -48,6 +48,7 @@ GENERATED_TABLES = (
     "settlement_statements",
     "settlement_lines",
     "signature_requests",
+    "ebilling_submissions",
 )
 
 RATES = {
