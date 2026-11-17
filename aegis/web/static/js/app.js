@@ -45,6 +45,15 @@ export const SECTIONS = [
     arrives: 'Available now',
   },
   {
+    id: 'calendar',
+    label: 'Calendar',
+    anyOf: ['record_time', 'view_all_matters', 'manage_deadlines'],
+    contains:
+      'Deadlines from the Sample rules (demo), trial dates, hearings and meetings, ' +
+      'with verification and the calendar sync log.',
+    arrives: 'Available now',
+  },
+  {
     id: 'billing',
     label: 'Billing',
     anyOf: ['review_prebills'],

@@ -183,13 +183,88 @@ function clockLabel(time) {
   return hour + ':' + pad2(time.minutes) + ' ' + suffix;
 }
 
-/** '9:30 AM–10:30 AM' for timed events; 'Due' for deadlines; 'All day' otherwise. */
-export function itemTimeLabel(item) {
+const zoneFormats = new Map();
+
+function zoneFormat(timeZone) {
+  if (!zoneFormats.has(timeZone)) {
+    let format = null;
+    try {
+      format = new Intl.DateTimeFormat('en-US', {
+        timeZone,
+        hour: 'numeric',
+        minute: '2-digit',
+        hourCycle: 'h23',
+      });
+    } catch {
+      format = null;
+    }
+    zoneFormats.set(timeZone, format);
+  }
+  return zoneFormats.get(timeZone);
+}
+
+/** The wall-clock time of an instant in an IANA time zone; null when either is unusable. */
+function timeIn(value, timeZone) {
+  const raw = text(value);
+  if (!timeOf(raw)) return null;
+  const format = zoneFormat(timeZone);
+  if (!format) return null;
+  const hasZone = /(Z|[+-]\d{2}:?\d{2})$/i.test(raw);
+  const instant = new Date(hasZone ? raw : raw + 'Z');
+  if (Number.isNaN(instant.getTime())) return null;
+  let hours = null;
+  let minutes = null;
+  for (const part of format.formatToParts(instant)) {
+    if (part.type === 'hour') hours = Number(part.value) % 24;
+    if (part.type === 'minute') minutes = Number(part.value);
+  }
+  if (!Number.isInteger(hours) || !Number.isInteger(minutes)) return null;
+  return { hours, minutes };
+}
+
+function clockOf(value, timeZone) {
+  const zone = text(timeZone);
+  const time = (zone ? timeIn(value, zone) : null) ?? timeOf(value);
+  return time ? clockLabel(time) : null;
+}
+
+/**
+ * '9:30 AM–10:30 AM' for timed events; 'Due' for deadlines; 'All day' otherwise. Times are shown in
+ * the given IANA time zone (such as the firm's), or as written in UTC when none is given.
+ */
+export function itemTimeLabel(item, timeZone) {
   if (item?.kind === 'DEADLINE') return 'Due';
   if (!isTimed(item)) return 'All day';
-  const start = clockLabel(timeOf(item.starts_at));
-  const end = timeOf(item.ends_at);
-  return end ? start + '–' + clockLabel(end) : start;
+  const start = clockOf(item.starts_at, timeZone);
+  const end = clockOf(item.ends_at, timeZone);
+  return end ? start + '–' + end : start;
+}
+
+/** '2026-11-16T14:30:00Z' -> 'Mon 16 Nov 2026, 9:30 AM' in the given time zone; '' when unusable. */
+export function instantLabel(value, timeZone) {
+  const raw = text(value);
+  if (!timeOf(raw)) return longDay(raw);
+  const zone = text(timeZone, 'UTC');
+  let dateIso = raw.slice(0, 10);
+  try {
+    const hasZone = /(Z|[+-]\d{2}:?\d{2})$/i.test(raw);
+    const instant = new Date(hasZone ? raw : raw + 'Z');
+    if (!Number.isNaN(instant.getTime())) {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: zone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).formatToParts(instant);
+      const get = (type) => parts.find((p) => p.type === type)?.value ?? '';
+      dateIso = get('year') + '-' + get('month') + '-' + get('day');
+    }
+  } catch {
+    // keep the written date
+  }
+  const day = longDay(dateIso) || longDay(raw);
+  const clock = clockOf(raw, zone);
+  return clock ? day + ', ' + clock : day;
 }
 
 /** '2026-12-07' -> 'Mon 7 Dec 2026'; '' when it is not a date. */
