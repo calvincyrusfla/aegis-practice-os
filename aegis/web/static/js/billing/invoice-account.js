@@ -94,11 +94,30 @@ function hasPermission(permissions, name) {
   return permissions.includes(name);
 }
 
-export async function renderInvoiceAccount(container, ctx, invoiceId, { onChanged = null, dueDate = null } = {}) {
+/** E-billing submissions under the account section, for invoices whose client bills by LEDES. */
+async function showEbilling(box, ctx, invoiceId, invoice) {
+  try {
+    const known = invoice ?? (await ctx.api.get('/api/billing/invoices/' + encodeURIComponent(invoiceId)));
+    if (!known || !known.ledes_format || known.ledes_format === 'NONE') return;
+    const { renderEbillingSection } = await import('./ebilling-panel.js');
+    await renderEbillingSection(box, { api: ctx.api, invoice: known, me: ctx.me, toast: ctx.toast });
+  } catch (error) {
+    const message = error?.message || 'The e-billing submissions could not be loaded.';
+    box.replaceChildren(h('p', { class: 'muted' }, message));
+  }
+}
+
+export async function renderInvoiceAccount(
+  container,
+  ctx,
+  invoiceId,
+  { onChanged = null, dueDate = null, invoice = null } = {},
+) {
   const permissions = ctx.me?.permissions ?? [];
   const canRecord = hasPermission(permissions, 'record_payments');
   const canWriteOff = hasPermission(permissions, 'write_off');
   const base = '/api/ar/invoices/' + encodeURIComponent(invoiceId);
+  const ebillingBox = h('section', { class: 'ebilling', 'aria-label': 'E-billing' });
   let account = null;
 
   const fail = (error) => ctx.toast(error?.message ?? 'Something went wrong.', 'error');
@@ -269,7 +288,8 @@ export async function renderInvoiceAccount(container, ctx, invoiceId, { onChange
 
   function draw() {
     if (!account) {
-      container.replaceChildren(h('p', { class: 'muted' }, 'The payments and balance could not be loaded.'));
+      const missing = h('p', { class: 'muted' }, 'The payments and balance could not be loaded.');
+      container.replaceChildren(missing, ebillingBox);
       return;
     }
     const dispute = openDispute(account.disputes);
@@ -360,9 +380,11 @@ export async function renderInvoiceAccount(container, ctx, invoiceId, { onChange
         table('Credits and write-offs', ['Date', 'Type', 'Reason', 'Note', 'Amount'], adjustments),
         table('Reminders', ['Sent', 'Level', 'Channel'], reminders),
         table('Disputes', ['Opened', 'Status', 'Reason', 'Resolved'], disputes),
+        ebillingBox,
       ].filter(Boolean),
     );
   }
 
   await load();
+  await showEbilling(ebillingBox, ctx, invoiceId, invoice);
 }

@@ -95,6 +95,46 @@ Errors: `INVOICE_NOT_FOUND`, `PERMISSION_DENIED`, `REASON_REQUIRED`, `INVALID_CR
 of `line_ids` and `amount`, an unknown line, an amount that is not above zero), `CREDIT_TOO_LARGE`,
 `ALREADY_VOID`, `INVOICE_NOT_ISSUED` (a draft or a credit memo), `PERIOD_LOCKED`.
 
+## E-billing submissions
+
+Routes under `/api/invoices` (`aegis/web/routers/ebilling.py`), backed by
+`aegis.billing.ebilling.EbillingService`. They send an invoice's LEDES 1998B file to the simulated
+e-billing portal (the same text as the LEDES download). The portal decides at once by the client's
+guideline set: every fee line's rate against the rate cap of its timekeeper class, and the UTBMS task
+and activity codes when the set requires them. The first failing line gives the reason, for example
+`Rate 425.00 for timekeeper RH exceeds the guideline cap of 395.00.`; every line's result is kept.
+Listing follows the invoice's visibility rules above; submitting needs `send_invoices`.
+
+### EbillingSubmission
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `submission_id` | string (UUID) | |
+| `invoice_id` | string (UUID) | |
+| `portal_name` | string | `Simulated LEDES portal` |
+| `submitted_by` | string (UUID) or null | |
+| `submitted_by_name` | string or null | |
+| `submitted_at` | string (timestamp) | |
+| `status` | string | `SUBMITTED`, `ACCEPTED` or `REJECTED` |
+| `decided_at` | string (timestamp) or null | |
+| `reason` | string or null | Set when `REJECTED` |
+| `line_results` | list | `[{line, type, timekeeper, task_code, activity_code, rate, total, status, messages}]`; `status` is `PASSED` or `FAILED`, `messages` a list of strings |
+
+### `GET /api/invoices/{invoice_id}/ebilling-submissions`
+
+Response `{"submissions": [EbillingSubmission]}`, newest first. Errors: `INVOICE_NOT_FOUND`,
+`PERMISSION_DENIED`.
+
+### `POST /api/invoices/{invoice_id}/ebilling-submissions`
+
+No body. Submits the invoice and returns the new EbillingSubmission with the portal's decision. A
+rejected invoice may be submitted again (after a fix, for example a credit memo and a new invoice);
+an accepted one may not.
+
+Errors: `INVOICE_NOT_FOUND`, `PERMISSION_DENIED` (no `send_invoices`, or an ethical wall),
+`NOT_LEDES_CLIENT` (the client is not billed by LEDES), `INVOICE_NOT_ISSUED` (a draft or void invoice),
+`EBILLING_ALREADY_ACCEPTED`.
+
 ## Errors
 
 | Code | Status | Meaning |
@@ -105,6 +145,8 @@ of `line_ids` and `amount`, an unknown line, an amount that is not above zero), 
 | `ALREADY_VOID` | 400 | The invoice is void |
 | `REASON_REQUIRED` | 400 | A void or credit memo needs a reason |
 | `CREDIT_TOO_LARGE` | 400 | The credit is more than the invoice's remaining credit |
+| `NOT_LEDES_CLIENT` | 400 | The invoice's client is not billed by LEDES, so it cannot go to the e-billing portal |
+| `EBILLING_ALREADY_ACCEPTED` | 400 | The e-billing portal already accepted the invoice |
 | `PERMISSION_DENIED` | 403 | Missing permission, or an ethical wall |
 
 ## Documents

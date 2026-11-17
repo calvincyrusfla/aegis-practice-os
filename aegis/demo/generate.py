@@ -4,7 +4,8 @@ Creates the firm, its 14 users with roles, the bank accounts, 45 clients with co
 matters with teams, parties and the ethical wall, then the time data (aegis.demo.time_data):
 guideline sets, client billing settings, rate rules, time entries, suggestions and a timer, the
 billing setup with expenses (aegis.demo.billing_setup_data) and the billing history
-(aegis.demo.billing_history): 17 completed monthly bill runs with sent invoices, then the open
+(aegis.demo.billing_history): 17 completed monthly bill runs with sent invoices, their e-billing
+submissions with showcase S8 (aegis.demo.ebilling_history), then the open
 M1 bill run (aegis.demo.billing_current), the A/R history of sections 7.2 and 7.4: payments, the
 off-cycle invoice states, the late and returned payments and the courtesy credit
 (aegis.demo.ar_history), the trust history of section 7.5 (aegis.demo.trust_history: deposits,
@@ -45,6 +46,7 @@ from aegis.demo.billing_setup_data import build_billing_setup, write_billing_set
 from aegis.demo.clients import build_clients
 from aegis.demo.dates import DemoCalendar, add_months, default_anchor, local_instant
 from aegis.demo.deadline_history import build_deadline_history, write_deadline_history
+from aegis.demo.ebilling_history import build_ebilling_history, write_ebilling_history
 from aegis.demo.intake_history import build_intake_history, write_intake_history
 from aegis.demo.people import PeopleData, build_people
 from aegis.demo.portal_history import build_portal_history, write_portal_history
@@ -105,6 +107,8 @@ def generate(engine: Engine, seed: int = DEFAULT_SEED, anchor: date | None = Non
     time_data = build_time(seed, calendar, people, clients)
     billing_setup = build_billing_setup(seed, calendar, people, clients)
     billing_history = build_billing_history(seed, calendar, people, clients, time_data, billing_setup)
+    # Right after the billing history: it sets the rate of the one S8 line before anything reads it.
+    ebilling = build_ebilling_history(seed, calendar, people, clients, time_data, billing_history)
     current_run = build_current_run(
         seed, calendar, people, clients, time_data, billing_setup, billing_history
     )
@@ -147,6 +151,7 @@ def generate(engine: Engine, seed: int = DEFAULT_SEED, anchor: date | None = Non
         write_time(connection, counts, time_data)
         write_billing_setup(connection, counts, billing_setup)
         write_billing_history(connection, counts, billing_history)
+        write_ebilling_history(connection, counts, ebilling)
         write_current_run(connection, counts, current_run)
         write_ar_history(connection, counts, ar_history)
         # After the A/R history: its checks pay the part of an invoice that trust did not.

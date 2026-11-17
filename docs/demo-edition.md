@@ -259,6 +259,21 @@ for 60% of them (first 60% by invoice number), the rest open.
   months H through M2 are locked by Eleanor Vance on the 10th of the next month at 17:00; M1 and
   M0 stay open. The locks are written last, after all other billing rows.
 
+#### 7.2.2 E-billing (`aegis/demo/ebilling_history.py`)
+
+- **Accepted submissions:** every SENT Harborline Mutual Insurance LEDES invoice of a completed run
+  (H through M2) except the S8 invoice is submitted to the Simulated LEDES portal by Hannah Kerr
+  at its sent instant and accepted 4 minutes later.
+- **Showcase S8:** one Harborline invoice of the M2 run (a full-share invoice first) is submitted on
+  A−6 at 16:40 and rejected on A−5 at 09:05 with "Rate 425.00 for timekeeper RH exceeds the
+  guideline cap of 395.00." It is the only rejected submission.
+- **The S8 line:** the Harborline caps lower every generated rate, so the generator sets the rate
+  of one Ruth Hale fee line on that invoice to her standard 425.0000 (class PARTNER), as if billed
+  before the cap was applied. Its amount and the invoice totals do not change. Only when no M2
+  Harborline invoice has a Ruth Hale line is the first fee line of the chosen invoice given to her.
+- **Decisions:** the stored LEDES text comes from the same writer as the LEDES download, and the
+  status, reason and line results from `aegis.billing.ebilling.review_ledes`, the code the app runs.
+
 ### 7.3 Time and deadlines
 
 | Item | Date | Detail |

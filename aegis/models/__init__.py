@@ -26,6 +26,7 @@ from aegis.models.deadlines import (
     DeadlineVerification,
     MatterEvent,
 )
+from aegis.models.ebilling import EbillingSubmission
 from aegis.models.intake import (
     ConflictHit,
     ConflictSearch,
@@ -78,6 +79,7 @@ __all__ = [
     "Deadline",
     "DeadlineChange",
     "DeadlineVerification",
+    "EbillingSubmission",
     "EthicalWall",
     "Expense",
     "FiledEmail",
