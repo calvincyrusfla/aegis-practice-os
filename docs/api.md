@@ -138,6 +138,33 @@ number.
 | `INVALID_MINUTES` | 400 | Minutes cannot be negative. |
 | `INVALID_FIELD` | 400 | A field cannot be changed or cleared. |
 
+## Demo data
+
+Demo edition only: outside it both routes answer `404 NOT_DEMO`.
+
+### GET /api/demo/state
+
+Any signed-in user. Response: `{"seed": 2026, "anchor": "2026-11-13", "generated_at": "2026-11-13T14:14:00+00:00"}`,
+read from the demo state that reset writes. Before any reset has recorded one, `anchor` and `generated_at`
+are null.
+
+### POST /api/demo/reset
+
+Needs `reset_demo` (every role in the demo edition). Request: `{"seed": 2026, "anchor": "YYYY-MM-DD"}`, both
+optional (seed 2026, anchor today in `America/New_York`). Drops and rebuilds all data, then regenerates it.
+Only one reset runs at a time. Response:
+
+```json
+{"seed": 2026, "anchor": "2026-11-13", "counts": {"clients": 45}, "took_seconds": 31.2,
+ "sign_in_again": false}
+```
+
+`sign_in_again` is true when the caller's user no longer exists after the reset (a different seed or anchor
+makes different user ids); otherwise the session cookie stays valid.
+
+Errors: `INVALID_DATE` (400), `PERMISSION_DENIED` (403), `NOT_DEMO` (404), `RESET_RUNNING` (409, a reset is
+already running), `RESET_FAILED` (500, the message says which step failed).
+
 ## More API documents
 
 - [Trust](api-trust.md)
