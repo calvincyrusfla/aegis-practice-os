@@ -264,7 +264,7 @@ export function mountDeadlinePanel(container, { api, me, toast, deadlineId, onCh
     const status = text(d.status).toUpperCase();
     const matter = [text(d.matter_number), text(d.matter_title)].filter(Boolean).join(' · ');
     const client = text(d.client_name);
-    root.replaceChildren(
+    const parts = [
       h('h2', { class: 'dl-panel__title' }, text(d.title, '(untitled deadline)')),
       h(
         'dl',
@@ -281,7 +281,8 @@ export function mountDeadlinePanel(container, { api, me, toast, deadlineId, onCh
       ruleSection(d),
       actions(d),
       historySection(d),
-    );
+    ];
+    root.replaceChildren(...parts.filter(Boolean));
   }
 
   // ---- Actions ----

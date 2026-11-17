@@ -71,7 +71,10 @@
 
 .calendar__side--open {
   display: block;
-  position: relative;
+  position: sticky;
+  top: calc(var(--titlebar-height) + var(--space-2));
+  max-height: calc(100vh - var(--titlebar-height) - var(--space-4));
+  overflow-y: auto;
   flex: 0 0 360px;
   max-width: 40%;
   background: var(--color-card);
@@ -340,6 +343,10 @@
   }
 
   .calendar__side--open {
+    position: relative;
+    top: auto;
+    max-height: none;
+    overflow-y: visible;
     max-width: none;
     width: 100%;
     flex-basis: auto;
