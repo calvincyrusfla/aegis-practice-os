@@ -21,7 +21,14 @@ from aegis.demo.generate import generate
 from aegis.errors import AegisError, PermissionDenied
 from aegis.models.technician import TechnicianAccount
 from aegis.technician.credentials import encrypt_secret, hash_passphrase, new_totp_secret
-from aegis.technician.support import SupportAdmin, active_session, expire_due, request_session
+from aegis.technician.support import (
+    SupportAdmin,
+    active_session,
+    cancel_request,
+    expire_due,
+    request_session,
+    technician_sessions,
+)
 from aegis.tenancy import firm_session
 from aegis.web.session import load_session_user
 
@@ -140,9 +147,13 @@ def _code(call: Callable[[], object]) -> str:
 
 
 def _kinds(world: dict[str, Any], session_id: UUID) -> list[str]:
+    """The session's activity kinds in the order they were written (occurred_at, then the UUIDv7 id)."""
     with world["engine"].begin() as conn:
         rows = conn.execute(
-            text("SELECT kind FROM technician_activity WHERE session_id = :s ORDER BY occurred_at, kind"),
+            text(
+                "SELECT kind FROM technician_activity WHERE session_id = :s "
+                "ORDER BY occurred_at, activity_id"
+            ),
             {"s": session_id},
         ).all()
     return [r.kind for r in rows]
@@ -335,3 +346,36 @@ def test_activity_newest_first_with_filter(world: dict[str, Any]) -> None:
         assert {r.kind for r in only} == {"SUPPORT_APPROVED"}
         assert len(admin.activity(limit=1)) == 1
         assert _code(lambda: admin.activity(kind="NOPE")) == "INVALID_KIND"
+
+
+def test_activity_with_equal_timestamps_keeps_the_written_order(world: dict[str, Any]) -> None:
+    technician_id = _technician(world)
+    session_id = _request(world, technician_id)
+    with _admin(world) as admin:
+        admin.deny(session_id, "Not this week")
+        rows = [r for r in admin.activity(limit=1000) if r.session_id == session_id]
+    assert [r.kind for r in rows] == ["SUPPORT_DENIED", "SUPPORT_REQUESTED"]
+
+
+def test_the_technician_lists_and_cancels_its_own_requests(world: dict[str, Any]) -> None:
+    technician_id = _technician(world)
+    first = _request(world, technician_id)
+    firm_id = world["firm_id"]
+    later = T0 + timedelta(minutes=1)
+    other = _technician(world)
+    with firm_session(world["engine"], firm_id, None) as session:
+        assert _code(lambda: cancel_request(session, firm_id, other, first, later)) == (
+            "SUPPORT_SESSION_NOT_FOUND"
+        )
+    with firm_session(world["engine"], firm_id, None) as session:
+        view = cancel_request(session, firm_id, technician_id, first, later)
+        assert view.status == "EXPIRED"
+        assert _code(lambda: cancel_request(session, firm_id, technician_id, first, later)) == (
+            "SESSION_NOT_REQUESTED"
+        )
+    assert _kinds(world, first) == ["SUPPORT_REQUESTED", "SUPPORT_EXPIRED"]
+    second = _request(world, technician_id, T0 + timedelta(minutes=2))
+    with firm_session(world["engine"], firm_id, None) as session:
+        views = technician_sessions(session, firm_id, technician_id, T0 + timedelta(minutes=3))
+    assert [v.session_id for v in views] == [second, first]
+    assert all(v.technician_id == technician_id for v in views)
