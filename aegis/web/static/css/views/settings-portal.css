@@ -1,0 +1,116 @@
+.portal__section {
+  background: var(--color-card);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+  margin-bottom: var(--space-4);
+  min-width: 0;
+}
+
+.portal__section h3 {
+  margin: 0 0 var(--space-3);
+}
+
+.portal__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.portal__note {
+  margin: 0 0 var(--space-3);
+}
+
+.portal__filters,
+.portal__field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.portal__scroll {
+  overflow-x: auto;
+}
+
+.portal__table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.portal__table th,
+.portal__table td {
+  text-align: left;
+  padding: var(--space-2);
+  vertical-align: top;
+}
+
+.portal__email {
+  overflow-wrap: anywhere;
+}
+
+.portal__money {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.portal__sub {
+  font-size: 0.875em;
+}
+
+.portal__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.portal__badge {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius);
+  background: var(--color-well);
+  white-space: nowrap;
+}
+
+.portal__badge--active,
+.portal__badge--settled {
+  font-weight: 600;
+}
+
+.portal__badge--disabled,
+.portal__badge--failed,
+.portal__badge--returned {
+  color: var(--color-ink-secondary);
+}
+
+.portal__dialog {
+  max-width: 32rem;
+  width: calc(100% - 2 * var(--space-4));
+}
+
+.portal__invite-result a {
+  color: var(--color-primary);
+}
+
+.portal button:focus-visible,
+.portal select:focus-visible,
+.portal a:focus-visible,
+.portal__dialog button:focus-visible,
+.portal__dialog select:focus-visible,
+.portal__dialog a:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.portal .visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

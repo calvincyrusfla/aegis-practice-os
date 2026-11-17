@@ -1,5 +1,5 @@
-// Settings: a row of tabs, each lazy-loading its panel module. For now the only tab is
-// Import from Timeslips (../settings/import-panel.js); more tabs are added to TABS.
+// Settings: a row of tabs, each lazy-loading its panel module (Import from Timeslips, Outbox,
+// Client portal, in ../settings/); more tabs are added to TABS.
 
 import { ensureStylesheet, h } from '../ui.js';
 
@@ -15,6 +15,12 @@ const TABS = [
     label: 'Outbox',
     load: () => import('../settings/outbox-panel.js'),
     entry: 'renderOutboxPanel',
+  },
+  {
+    id: 'portal',
+    label: 'Client portal',
+    load: () => import('../settings/portal-panel.js'),
+    entry: 'renderPortalPanel',
   },
 ];
 
