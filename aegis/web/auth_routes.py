@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -22,6 +24,7 @@ from aegis.web.session import (
     SESSION_LIFETIME_SECONDS,
     ApiError,
     CurrentUser,
+    DbSession,
     SessionUser,
     app_engine,
     app_settings,
@@ -72,7 +75,21 @@ def _demo_firm_id(session: Session) -> UUID:
     return firm_id
 
 
-def me_payload(user: SessionUser, settings: Settings) -> dict[str, Any]:
+def firm_today(timezone: str, fallback: str, now: datetime | None = None) -> str:
+    """Today as YYYY-MM-DD in the IANA zone (the fallback zone when the name is unknown)."""
+    try:
+        zone = ZoneInfo(timezone)
+    except (ZoneInfoNotFoundError, ValueError):
+        zone = ZoneInfo(fallback)
+    moment = datetime.now(UTC) if now is None else now
+    return moment.astimezone(zone).date().isoformat()
+
+
+def me_payload(user: SessionUser, settings: Settings, session: Session) -> dict[str, Any]:
+    stored: str | None = session.execute(
+        select(Firm.timezone).where(Firm.firm_id == user.firm_id)
+    ).scalar_one_or_none()
+    timezone = stored or settings.default_firm_timezone
     payload: dict[str, Any] = {
         "user_id": str(user.user_id),
         "full_name": user.full_name,
@@ -81,6 +98,8 @@ def me_payload(user: SessionUser, settings: Settings) -> dict[str, Any]:
         "permissions": user.permission_names,
         "edition": settings.edition,
         "is_demo": settings.is_demo,
+        "firm_timezone": timezone,
+        "firm_today": firm_today(timezone, settings.default_firm_timezone),
     }
     if user.support is not None:
         payload["support_session"] = {
@@ -154,9 +173,10 @@ def sign_in(body: SignInRequest, request: Request) -> JSONResponse:
         raise ApiError(404, "USER_NOT_FOUND", "That person is not an active user of the demo firm.")
     with firm_session(engine, firm_id, body.user_id) as session:
         user = load_session_user(session, body.user_id, firm_id, settings.is_demo)
-    if user is None:
-        raise ApiError(404, "USER_NOT_FOUND", "That person is not an active user of the demo firm.")
-    response = JSONResponse(me_payload(user, settings))
+        if user is None:
+            raise ApiError(404, "USER_NOT_FOUND", "That person is not an active user of the demo firm.")
+        payload = me_payload(user, settings, session)
+    response = JSONResponse(payload)
     response.set_cookie(
         COOKIE_NAME,
         sign_session(settings.secret_key, user.user_id, firm_id),
@@ -177,8 +197,8 @@ def sign_out() -> JSONResponse:
 
 
 @router.get("/me")
-def me(user: CurrentUser, request: Request) -> dict[str, Any]:
-    return me_payload(user, app_settings(request))
+def me(user: CurrentUser, request: Request, session: DbSession) -> dict[str, Any]:
+    return me_payload(user, app_settings(request), session)
 
 
 def _error_json(status_code: int, code: str, message: str) -> JSONResponse:

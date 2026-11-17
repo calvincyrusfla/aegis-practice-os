@@ -1,11 +1,10 @@
 // My day: timer, today's time against target, what needs releasing, recent matters.
 
-import { h, ensureStylesheet } from '../ui.js';
+import { h, ensureStylesheet, firmTimeZone, firmToday } from '../ui.js';
 import { formatDate, formatHours } from '../format.js';
 import {
   TARGET_MINUTES,
   greeting,
-  isoDate,
   progress,
   recentMatters,
   shiftDate,
@@ -27,6 +26,17 @@ function button(label, onClick, primary = false) {
   return b;
 }
 
+/** The hour of the day (0-23) of the moment in the firm time zone. */
+function firmHour(moment) {
+  const format = new Intl.DateTimeFormat('en-US', {
+    timeZone: firmTimeZone(),
+    hour: 'numeric',
+    hourCycle: 'h23',
+  });
+  const hour = Number(format.formatToParts(moment).find((p) => p.type === 'hour')?.value);
+  return Number.isInteger(hour) ? hour % 24 : moment.getHours();
+}
+
 function hours(minutes) {
   return h('span', { class: 'my-day__num' }, formatHours(minutes) + ' h');
 }
@@ -40,16 +50,17 @@ export async function render(container, ctx) {
   ensureStylesheet('/css/views/my-day.css');
   const get = typeof ctx.api.get === 'function' ? ctx.api.get : (path) => ctx.api(path);
   const now = new Date();
-  const today = isoDate(now);
+  const today = firmToday(now);
   const yesterday = shiftDate(today, -1);
   const week = weekDaysOf(today);
   const name = firstName(ctx.me);
+  const heading = greeting(firmHour(now)) + (name ? ', ' + name : '');
 
   container.replaceChildren(
     h(
       'div',
       { class: 'my-day__head' },
-      h('h1', {}, greeting(now.getHours()) + (name ? ', ' + name : '')),
+      h('h1', {}, heading),
       h('span', { class: 'muted' }, formatDate(today, 'weekday')),
     ),
     h('p', { class: 'muted' }, 'Loading your day…'),
@@ -67,7 +78,7 @@ export async function render(container, ctx) {
   } catch (error) {
     if (!mounted) return;
     container.replaceChildren(
-      h('h1', {}, greeting(now.getHours()) + (name ? ', ' + name : '')),
+      h('h1', {}, heading),
       h('div', { class: 'card error', role: 'alert' }, error && error.message ? error.message : 'My day could not be loaded.'),
     );
     return;
@@ -127,7 +138,12 @@ export async function render(container, ctx) {
   );
 
   const sections = [
-    h('div', { class: 'my-day__head' }, h('h1', {}, greeting(now.getHours()) + (name ? ', ' + name : '')), h('span', { class: 'muted' }, formatDate(today, 'weekday'))),
+    h(
+      'div',
+      { class: 'my-day__head' },
+      h('h1', {}, heading),
+      h('span', { class: 'muted' }, formatDate(today, 'weekday')),
+    ),
     h('div', { class: 'my-day__tiles' }, todayTile, releasedTile, reviewTile),
   ];
 

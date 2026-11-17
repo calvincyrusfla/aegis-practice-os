@@ -1,6 +1,6 @@
 // Settings → Outbox: the messages the app would have emailed. Pure logic lives in ./outbox-model.js.
 
-import { ensureStylesheet, h } from '../ui.js';
+import { ensureStylesheet, firmTimeZone, h } from '../ui.js';
 import {
   PAGE_SIZE,
   attachmentLinks,
@@ -20,7 +20,7 @@ function when(iso) {
   if (!raw) return '';
   const date = new Date(raw);
   if (Number.isNaN(date.getTime())) return raw;
-  return date.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+  return date.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: firmTimeZone() });
 }
 
 export async function renderOutboxPanel(container, ctx) {

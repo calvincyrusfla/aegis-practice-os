@@ -1,7 +1,7 @@
 // Trust > Reconciliation tab: month grid per trust account, the three-way detail for a month, and the
 // Reconcile / Sign off / Redo / Lock month actions. Pure logic lives in ./reconciliation-model.js.
 
-import { h, ensureStylesheet, localIsoDate, confirmDialog } from '../ui.js';
+import { h, ensureStylesheet, firmToday, confirmDialog } from '../ui.js';
 import { formatMoney, formatDate } from '../format.js';
 import {
   buildMonthGrid,
@@ -49,7 +49,14 @@ function wrap(table) {
 export function renderReconciliationPanel(container, ctx) {
   ensureStylesheet('/css/views/trust-recon.css');
   const permissions = ctx.me?.permissions ?? [];
-  const state = { asOf: localIsoDate(), accounts: null, selected: null, detail: null, cell: null, locked: false };
+  const state = {
+    asOf: firmToday(),
+    accounts: null,
+    selected: null,
+    detail: null,
+    cell: null,
+    locked: false,
+  };
   let alive = true;
   let loadNo = 0;
   let detailNo = 0;

@@ -1,14 +1,21 @@
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from pathlib import Path
+from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine
+from sqlalchemy.orm import Session
 
 import aegis
 from aegis.app import create_app
 from aegis.config import MISSING_DATABASE_URL, ConfigError, Settings, load_settings
+from aegis.models.platform import Firm
+from aegis.web.auth_routes import firm_today, me_payload
+from aegis.web.session import SessionUser
 
 UNREACHABLE_URL = "postgresql+psycopg://aegis:wrong@127.0.0.1:1/aegis"
 
@@ -79,3 +86,28 @@ def test_invalid_edition_is_an_error() -> None:
 def test_invalid_timezone_is_an_error() -> None:
     with pytest.raises(ConfigError, match="time zone"):
         load_settings(environ={"AEGIS_DEFAULT_FIRM_TIMEZONE": "Mars/Olympus"})
+
+
+def test_firm_today_follows_the_firm_zone() -> None:
+    moment = datetime(2026, 11, 17, 3, 30, tzinfo=UTC)
+    assert firm_today("America/New_York", "America/New_York", moment) == "2026-11-16"
+    assert firm_today("Europe/London", "America/New_York", moment) == "2026-11-17"
+    assert firm_today("Mars/Olympus", "America/Los_Angeles", moment) == "2026-11-16"
+
+
+@pytest.mark.db
+def test_me_payload_has_the_firm_time_zone(db_session: Session) -> None:
+    firm = Firm(name="Brightwater Test Partners", timezone="America/Los_Angeles")
+    db_session.add(firm)
+    db_session.flush()
+    user = SessionUser(
+        user_id=uuid4(),
+        firm_id=firm.firm_id,
+        full_name="Test Person",
+        firm_name=firm.name,
+        role_keys=(),
+        permissions=frozenset(),
+    )
+    payload = me_payload(user, Settings(), db_session)
+    assert payload["firm_timezone"] == "America/Los_Angeles"
+    assert payload["firm_today"] == datetime.now(ZoneInfo("America/Los_Angeles")).date().isoformat()

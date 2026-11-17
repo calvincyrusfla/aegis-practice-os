@@ -15,8 +15,18 @@ import {
   parseList,
   pickItems,
   searchOptions,
+  todayIso,
   visibleColumns,
 } from '../../aegis/web/static/js/reports/reports-model.js';
+
+test('todayIso is the date in the firm time zone', () => {
+  globalThis.document = { documentElement: { dataset: { firmTimezone: 'America/New_York' } } };
+  try {
+    assert.equal(todayIso(new Date('2026-11-17T03:30:00Z')), '2026-11-16');
+  } finally {
+    delete globalThis.document;
+  }
+});
 
 const summary = {
   key: 'time_summary',

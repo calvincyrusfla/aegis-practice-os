@@ -1,7 +1,7 @@
 // Reports > Accounting sync tab: target switch, month list, journal preview and Post. Pure logic lives
 // in ./accounting-model.js.
 
-import { h, ensureStylesheet, localIsoDate, confirmDialog } from '../ui.js';
+import { h, ensureStylesheet, firmToday, confirmDialog } from '../ui.js';
 import { formatMoney, formatDate } from '../format.js';
 import {
   CONFIRM_BODY,
@@ -92,7 +92,7 @@ export function renderAccountingPanel(container, ctx) {
     }
     if (!alive || token !== listNo) return;
     state.runs = Array.isArray(runs) ? runs : [];
-    state.months = buildMonthList(state.runs, localIsoDate());
+    state.months = buildMonthList(state.runs, firmToday());
     drawList();
   }
 
