@@ -1,0 +1,178 @@
+.support__intro {
+  margin: 0 0 var(--space-4);
+  max-width: 48rem;
+}
+
+.support__banner[hidden] {
+  display: none;
+}
+
+.support__banner {
+  border: 2px solid var(--color-primary);
+  border-radius: var(--radius);
+  background: var(--color-well);
+  padding: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.support__banner-text {
+  margin: 0;
+  font-weight: 600;
+}
+
+.support__section {
+  background: var(--color-card);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+  margin-bottom: var(--space-4);
+  min-width: 0;
+}
+
+.support__section h3 {
+  margin: 0 0 var(--space-3);
+}
+
+.support__section h4 {
+  margin: var(--space-4) 0 var(--space-2);
+}
+
+.support__section h4:first-child {
+  margin-top: 0;
+}
+
+.support__cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+
+.support__card {
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius);
+  padding: var(--space-3);
+}
+
+.support__card--pending,
+.support__card--running {
+  border-left: 4px solid var(--color-primary);
+}
+
+.support__card p {
+  margin: 0 0 var(--space-2);
+}
+
+.support__card-title,
+.support__ends {
+  font-weight: 600;
+}
+
+.support__reason {
+  overflow-wrap: anywhere;
+}
+
+.support__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0 0 var(--space-3);
+}
+
+.support__fact dt {
+  font-size: 0.875em;
+  color: var(--color-ink-secondary);
+}
+
+.support__fact dd {
+  margin: 0;
+}
+
+.support__actions,
+.support__filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.support__filters {
+  margin-bottom: var(--space-3);
+}
+
+.support__scroll {
+  overflow-x: auto;
+}
+
+.support__table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.support__table th,
+.support__table td {
+  text-align: left;
+  padding: var(--space-2);
+  vertical-align: top;
+}
+
+.support__when {
+  white-space: nowrap;
+}
+
+.support__path {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.875em;
+  overflow-wrap: anywhere;
+}
+
+.support__views {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-4);
+}
+
+.support__sub {
+  font-size: 0.875em;
+}
+
+.support__badge {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius);
+  background: var(--color-well);
+  white-space: nowrap;
+}
+
+.support__badge--denied,
+.support__badge--ended,
+.support__badge--expired {
+  color: var(--color-ink-secondary);
+}
+
+.support__dialog {
+  max-width: 32rem;
+  width: calc(100% - 2 * var(--space-4));
+}
+
+.support__note-input {
+  width: 100%;
+}
+
+.support button:focus-visible,
+.support select:focus-visible,
+.support summary:focus-visible,
+.support__dialog button:focus-visible,
+.support__dialog textarea:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.support .visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
