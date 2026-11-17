@@ -1,6 +1,6 @@
 // Settings: a row of tabs, each lazy-loading its panel module (Import from Timeslips, Outbox,
-// Client portal, Support access, in ../settings/); more tabs are added to TABS. A tab with visible(me)
-// is shown only to users it returns true for.
+// Client portal, Support access, Reset demo data, in ../settings/); more tabs are added to TABS. A tab
+// with visible(me) is shown only to users it returns true for.
 
 import { ensureStylesheet, h } from '../ui.js';
 
@@ -29,6 +29,13 @@ const TABS = [
     load: () => import('../settings/support-panel.js'),
     entry: 'renderSupportPanel',
     visible: (me) => hasRole(me, 'MANAGING_PARTNER') || hasPermission(me, 'view_audit_log'),
+  },
+  {
+    id: 'demo',
+    label: 'Reset demo data',
+    load: () => import('../settings/demo-panel.js'),
+    entry: 'renderDemoPanel',
+    visible: (me) => me?.is_demo === true && hasPermission(me, 'reset_demo'),
   },
 ];
 

@@ -16,6 +16,24 @@ test('composeTitle joins the page title and the name once', () => {
   assert.equal(composeTitle(null, 'Hart Law'), 'Hart Law');
 });
 
+test('composeTitle puts the app name in place of the product name', () => {
+  const name = 'Hale & Whitcombe Practice';
+  assert.equal(composeTitle('Dashboard · Aegis', name), 'Dashboard · Hale & Whitcombe Practice');
+  assert.equal(composeTitle('Aegis', name), name);
+  assert.equal(composeTitle('Aegis Practice OS', name), name);
+  assert.equal(composeTitle('Trust · Aegis Practice OS', name), 'Trust · Hale & Whitcombe Practice');
+  assert.doesNotMatch(composeTitle('Billing · Aegis', name), /Aegis/);
+  // Running again on the branded title leaves it as it is.
+  const once = composeTitle('Dashboard · Aegis', name);
+  assert.equal(composeTitle(once, name), once);
+});
+
+test('composeTitle keeps Aegis when the app name is Aegis', () => {
+  assert.equal(composeTitle('Dashboard · Aegis', 'Aegis'), 'Dashboard · Aegis');
+  assert.equal(composeTitle('Aegis', 'Aegis'), 'Aegis');
+  assert.equal(composeTitle('Dashboard · Aegis', 'Aegis Practice OS'), 'Dashboard · Aegis Practice OS');
+});
+
 test('titleName uses portal_name on the portal', () => {
   const b = { app_name: 'Hart Law', portal_name: 'Hart Law Client Portal' };
   assert.equal(titleName(b, true), 'Hart Law Client Portal');

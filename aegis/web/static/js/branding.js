@@ -10,14 +10,29 @@ function clean(value) {
   return s === 'null' || s === 'undefined' || s === 'None' ? '' : s;
 }
 
-// "<page title> · <name>". The portal passes its portal_name as the name.
+function isProductName(value) {
+  return PRODUCT_NAMES.has(clean(value).toLowerCase());
+}
+
+// Drops a trailing " · Aegis" (or " · Aegis Practice OS") so the firm's name can take its place.
+function stripProductSuffix(page) {
+  const at = page.lastIndexOf(TITLE_SEPARATOR);
+  if (at < 0) return page;
+  return isProductName(page.slice(at + TITLE_SEPARATOR.length)) ? page.slice(0, at).trim() : page;
+}
+
+// "<page title> · <name>". The portal passes its portal_name as the name. A page title that is only
+// the product name, or ends with it, gets the name instead ("Dashboard · Aegis" -> "Dashboard · Hart").
 export function composeTitle(pageTitle, name) {
   const page = clean(pageTitle);
   const suffix = clean(name);
   if (!suffix) return page;
   if (!page) return suffix;
   if (page === suffix || page.endsWith(TITLE_SEPARATOR + suffix)) return page;
-  return page + TITLE_SEPARATOR + suffix;
+  if (isProductName(page)) return suffix;
+  const rest = stripProductSuffix(page);
+  if (!rest) return suffix;
+  return rest + TITLE_SEPARATOR + suffix;
 }
 
 // Which name goes in the title: the portal uses portal_name, other pages app_name.
