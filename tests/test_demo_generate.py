@@ -42,6 +42,9 @@ GENERATED_TABLES = (
     "deadline_changes",
     "calendar_events",
     "calendar_sync_log",
+    "portal_accounts",
+    "portal_activity",
+    "filed_emails",
 )
 
 RATES = {
@@ -119,6 +122,25 @@ def test_deadline_tables_are_filled(generated: Engine) -> None:
         "+ (SELECT count(*) FROM calendar_events)",
     )
     assert _scalar(generated, "SELECT count(*) FROM calendar_sync_log") == total
+
+
+def test_portal_tables_are_filled(generated: Engine) -> None:
+    statuses = dict(_rows(generated, "SELECT status, count(*) FROM portal_accounts GROUP BY 1"))
+    assert statuses == {"ACTIVE": 9, "INVITED": 3}
+    assert _scalar(generated, "SELECT count(*) FROM portal_activity") > 9
+    assert _scalar(generated, "SELECT count(*) FROM checkout_payments") == 0
+    signals = _scalar(
+        generated,
+        "SELECT count(*) FROM activity_signals WHERE source = 'EMAIL' AND status = 'OPEN' "
+        "AND (occurred_at AT TIME ZONE 'America/New_York')::date = "
+        f"DATE '{ANCHOR.isoformat()}'",
+    )
+    assert signals > 0
+    assert _scalar(generated, "SELECT count(*) FROM filed_emails WHERE signal_id IS NOT NULL") == signals
+    assert _scalar(generated, "SELECT count(*) FROM filed_emails WHERE signal_id IS NULL") == 60
+    addresses = [a for (a,) in _rows(generated, "SELECT from_address FROM filed_emails")]
+    addresses += [a for (a,) in _rows(generated, "SELECT email FROM portal_accounts")]
+    assert all(address.endswith("@example.com") for address in addresses)
 
 
 def test_matters_by_practice_area_and_arrangement(generated: Engine) -> None:

@@ -14,7 +14,9 @@ trust account (aegis.demo.trust_recon_history), the two prospects of section 6.4
 conflict searches, the open S6 hit, the sent engagement letter and its outbox e-mail
 (aegis.demo.intake_history), the deadlines of section 7.3 with their trigger events,
 verifications, the S7 trial date and its cascade, the calendar events and the simulated calendar
-sync log (aegis.demo.deadline_history), and last the accounting periods, H..M2 locked.
+sync log (aegis.demo.deadline_history), the portal accounts and activity with the S9 invoice view
+and the filed emails behind the email suggestions (aegis.demo.portal_history), and last the
+accounting periods, H..M2 locked.
 
 Added in later batches:
 - showcase situations S1 to S10 (section 8)
@@ -44,6 +46,7 @@ from aegis.demo.dates import DemoCalendar, add_months, default_anchor, local_ins
 from aegis.demo.deadline_history import build_deadline_history, write_deadline_history
 from aegis.demo.intake_history import build_intake_history, write_intake_history
 from aegis.demo.people import PeopleData, build_people
+from aegis.demo.portal_history import build_portal_history, write_portal_history
 from aegis.demo.time_data import build_time, write_time
 from aegis.demo.trust_history import build_trust_history, write_trust_history
 from aegis.demo.trust_recon_history import build_trust_recon_history, write_trust_recon_history
@@ -112,6 +115,9 @@ def generate(engine: Engine, seed: int = DEFAULT_SEED, anchor: date | None = Non
     )
     intake = build_intake_history(seed, calendar, people, clients)
     deadlines = build_deadline_history(seed, calendar, people, clients, time_data)
+    portal = build_portal_history(
+        seed, calendar, people, clients, time_data, billing_history, trust_history
+    )
     period_locks = build_period_locks(calendar, people, people.firm_id)
     counts: dict[str, int] = {}
 
@@ -145,6 +151,7 @@ def generate(engine: Engine, seed: int = DEFAULT_SEED, anchor: date | None = Non
         write_trust_recon_history(connection, counts, trust_recon)
         write_intake_history(connection, counts, intake)
         write_deadline_history(connection, counts, deadlines)
+        write_portal_history(connection, counts, portal)
         # Last: the database refuses writes dated in a locked period.
         write_period_locks(connection, counts, period_locks)
     counts["accounting_sync_runs"] = _post_past_months(engine, people, calendar)
