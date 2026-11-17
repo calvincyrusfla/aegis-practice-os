@@ -62,8 +62,10 @@ another batch's unmerged work.
 | 10 | Deadlines | Sample Westmark rules, deadline cascade, verification, calendar view; demo deadlines. |
 | 11 | Portal | Client portal with payments, email filing, mobile companion screens, contingency settlement statements; demo portal activity. |
 | 11.5 | Matters and dashboard | The Matters screen (list, matter page with time, billing, A/R and trust tabs) and a firm dashboard for the demo landing page: A/R by age, unbilled time, realization, trust balances with low-retainer alerts, the bill run in progress, upcoming deadlines, conflicts and portal activity. |
-| 12 | Desktop installer | Windows desktop installer with a bundled PostgreSQL 16 database, demo edition preset. |
+| 11.7 | Branding and technician panel | Per-firm white label set by the implementer only: app name replacing "Aegis" everywhere users see it, logo and icon, primary and accent colours with a contrast check, letterhead on every PDF, portal and email sender name, optional hiding of "Powered by Aegis". A technician account (own passphrase and authenticator code, not a firm seat, invisible to the firm) with Settings -> Technician: branding, edition and licence, connector settings, firm setup, user resets, data import, health, backups. By default it sees settings, not client data; a support session approved by a managing partner, time-limited and fully audited, opens client data. |
+| 12 | Desktop installer | Windows desktop installer with a bundled PostgreSQL 16 database, demo edition preset. Also creates the technician account and applies the firm's branding file. |
 | 13 | Guided tour | Per-role tours and scripted scenarios. |
+| 14 | Real-world connectors | For the first live client: replace each simulator with a real connection to that firm's products: email and calendar (Microsoft 365 or Google Workspace), accounting (QuickBooks Online/Desktop or Xero), online payments (e.g. LawPay, Stripe), trust bank statement import, e-signature (e.g. DocuSign, Adobe Acrobat Sign), a licensed court rules service, LEDES e-billing portals, document storage, bulk email sending, single sign-on, phone call logging, check printing, backup and hosting. Chosen from the client's answers to the phase 14 checklist. |
 
 ## Done means
 
