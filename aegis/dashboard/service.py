@@ -23,6 +23,7 @@ from aegis.auth.permissions import Permission, visible_matters_clause
 from aegis.core.money import to_money
 from aegis.deadlines.queries import Deadline, DeadlineQueries
 from aegis.errors import PermissionDenied
+from aegis.matters.queries import HOURLY_ARRANGEMENTS
 from aegis.models.ar import InvoiceAdjustment, PaymentApplication
 from aegis.models.billing import BillRun, Invoice, MatterBillingTerms, Prebill
 from aegis.models.intake import ConflictHit, ConflictSearch, Prospect
@@ -202,7 +203,11 @@ class DashboardService:
     # --- unbilled time ---
 
     def unbilled(self) -> dict[str, Any]:
-        """Released, billable time not yet on an invoice: the firm's, or only the user's own."""
+        """Released, billable time not yet on an invoice: the firm's, or only the user's own.
+
+        Only hourly and hybrid matters count as unbilled value; released billable time on flat-fee,
+        contingency and pro bono matters is reported as ``tracked_minutes`` (it is never billed by the hour).
+        """
         see_all = self._can(Permission.view_firm_financials) or self._can(Permission.view_all_time)
         if not see_all:
             self._need(Permission.record_time, "see unbilled time")
@@ -228,10 +233,16 @@ class DashboardService:
             .select_from(TimeEntry)
             .join(Matter, Matter.matter_id == TimeEntry.matter_id)
             .join(User, User.user_id == TimeEntry.timekeeper_id)
-            .where(*conditions)
+            .where(*conditions, Matter.billing_arrangement.in_(HOURLY_ARRANGEMENTS))
             .group_by(User.user_id, User.full_name)
         )
         groups = self.session.execute(base).all()
+        tracked = self.session.execute(
+            select(func.coalesce(func.sum(TimeEntry.billable_minutes), 0))
+            .select_from(TimeEntry)
+            .join(Matter, Matter.matter_id == TimeEntry.matter_id)
+            .where(*conditions, Matter.billing_arrangement.not_in(HOURLY_ARRANGEMENTS))
+        ).scalar_one()
         minutes = sum(int(g.minutes or 0) for g in groups)
         amount = sum((to_money(g.amount or 0) for g in groups), _ZERO)
         oldest = min((g.oldest for g in groups), default=None)
@@ -244,6 +255,7 @@ class DashboardService:
                 for g in top
             ],
             "oldest_entry_date": oldest.isoformat() if oldest is not None else None,
+            "tracked_minutes": int(tracked or 0),
         }
 
     # --- realization ---

@@ -62,10 +62,22 @@
   font-size: 0.875em;
 }
 
+/* The cell stays a table cell (a flex <td> drops out of the table layout and its buttons overlap the
+   neighbouring column); the buttons sit in a flex row inside it. */
+.portal__actions-cell {
+  white-space: nowrap;
+}
+
 .portal__actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-2);
+}
+
+.portal__actions > .button {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .portal__badge {

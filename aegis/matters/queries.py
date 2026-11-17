@@ -39,6 +39,7 @@ from aegis.models.trust import MatterTrustBalance
 from aegis.web.session import SessionUser
 
 __all__ = [
+    "HOURLY_ARRANGEMENTS",
     "InvoiceItem",
     "MatterDetail",
     "MatterInvoices",
@@ -58,6 +59,9 @@ TIME_WINDOW_DAYS = 90
 EVERGREEN_MINIMUM = Decimal("5000.00")
 _ZERO = Decimal("0.00")
 _OPEN_INVOICE = ("ISSUED", "SENT")
+# Arrangements whose time is billed by the hour. Time on the others (flat fee, contingency, pro bono) is
+# tracked but never becomes unbilled value.
+HOURLY_ARRANGEMENTS = ("HOURLY", "HYBRID")
 
 
 @dataclass(frozen=True)
@@ -75,6 +79,7 @@ class MatterRow:
     opened_date: date | None
     unbilled_minutes: int
     unbilled_amount: str | None
+    tracked_minutes: int
     ar_balance: str | None
     trust_balance: str | None
     next_deadline_date: date | None
@@ -235,23 +240,37 @@ class MatterQueries:
 
     # --- grouped totals ---
 
-    def _unbilled(self, ids: list[UUID]) -> dict[UUID, tuple[int, Decimal]]:
-        """Released, unbilled, billable time: minutes and amount per matter."""
+    def _unbilled(self, ids: list[UUID]) -> dict[UUID, tuple[int, Decimal, int]]:
+        """Released, unbilled, billable time per matter: unbilled minutes and amount, tracked minutes.
+
+        Only hourly and hybrid matters have unbilled value; on the others the minutes are tracked.
+        """
+        hourly = Matter.billing_arrangement.in_(HOURLY_ARRANGEMENTS)
         rows = self.session.execute(
             select(
                 TimeEntry.matter_id,
-                func.coalesce(func.sum(TimeEntry.billable_minutes), 0),
-                func.coalesce(func.sum(TimeEntry.amount), 0),
+                hourly,
+                func.sum(TimeEntry.billable_minutes),
+                func.sum(TimeEntry.amount),
             )
+            .join(Matter, Matter.matter_id == TimeEntry.matter_id)
             .where(
                 TimeEntry.firm_id == self.user.firm_id,
                 TimeEntry.matter_id.in_(ids),
                 TimeEntry.status == "RELEASED",
                 TimeEntry.is_billable.is_(True),
             )
-            .group_by(TimeEntry.matter_id)
+            .group_by(TimeEntry.matter_id, Matter.billing_arrangement)
         ).tuples().all()
-        return {matter_id: (int(minutes), to_money(amount)) for matter_id, minutes, amount in rows}
+        result: dict[UUID, tuple[int, Decimal, int]] = {}
+        for matter_id, is_hourly, minutes, amount in rows:
+            total = int(minutes or 0)
+            if is_hourly:
+                value = to_money(amount) if amount is not None else _ZERO
+                result[matter_id] = (total, value, 0)
+            else:
+                result[matter_id] = (0, _ZERO, total)
+        return result
 
     def _open_balances(self, ids: list[UUID]) -> dict[UUID, tuple[Decimal, Decimal, int]]:
         """Open invoice balance, the part past due, and the open invoice count per matter."""
@@ -328,7 +347,7 @@ class MatterQueries:
         for matter, client_name, attorney_name in found:
             mid: UUID = matter.matter_id
             money = self._sees_money(mid, mine)
-            minutes, amount = unbilled.get(mid, (0, _ZERO))
+            minutes, amount, tracked = unbilled.get(mid, (0, _ZERO, 0))
             due = deadlines.get(mid)
             result.append(
                 MatterRow(
@@ -345,6 +364,7 @@ class MatterQueries:
                     opened_date=matter.opened_date,
                     unbilled_minutes=minutes,
                     unbilled_amount=_money(amount) if money else None,
+                    tracked_minutes=tracked,
                     ar_balance=_money(balances.get(mid, (_ZERO, _ZERO, 0))[0]) if money else None,
                     trust_balance=(
                         _money(trust.get(mid, (_ZERO, _ZERO))[0]) if self._sees_trust(mid, mine) else None

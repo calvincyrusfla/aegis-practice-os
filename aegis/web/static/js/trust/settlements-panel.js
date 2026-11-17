@@ -410,11 +410,13 @@ export async function renderSettlementsPanel(container, ctx) {
           : null;
 
     root.replaceChildren(
-      h('div', { class: 'stl__head' }, title, h('div', { class: 'trust__actions' }, actions)),
-      dl,
-      signingNote,
-      lockNote,
-      linesTable(s),
+      ...[
+        h('div', { class: 'stl__head' }, title, h('div', { class: 'trust__actions' }, actions)),
+        dl,
+        signingNote,
+        lockNote,
+        linesTable(s),
+      ].filter(Boolean),
     );
     if (focus) title.focus();
   }
@@ -697,26 +699,24 @@ export async function renderSettlementsPanel(container, ctx) {
         ['Fee', p.fee === null ? '' : moneyText(p.fee)],
         ['Costs, liens and other payees', moneyText(p.payees)],
       ];
-      preview.replaceChildren(
-        h('h3', {}, 'Preview'),
+      const totals = h(
+        'dl',
+        { class: 'trust__totals' },
+        rows.flatMap(([label, value]) => [
+          h('dt', {}, label),
+          h('dd', { class: 'trust__num' }, value || '—'),
+        ]),
+        h('dt', {}, h('strong', {}, 'Client net')),
         h(
-          'dl',
-          { class: 'trust__totals' },
-          rows.flatMap(([label, value]) => [
-            h('dt', {}, label),
-            h('dd', { class: 'trust__num' }, value || '—'),
-          ]),
-          h('dt', {}, h('strong', {}, 'Client net')),
-          h(
-            'dd',
-            { class: 'trust__num stl__net' + (p.negative ? ' stl__net--negative' : '') },
-            h('strong', {}, p.net === null ? '—' : moneyText(p.net)),
-          ),
+          'dd',
+          { class: 'trust__num stl__net' + (p.negative ? ' stl__net--negative' : '') },
+          h('strong', {}, p.net === null ? '—' : moneyText(p.net)),
         ),
-        p.negative
-          ? h('p', { class: 'error', role: 'alert' }, 'The fee, costs and liens are more than the gross.')
-          : null,
       );
+      const warning = p.negative
+        ? h('p', { class: 'error', role: 'alert' }, 'The fee, costs and liens are more than the gross.')
+        : null;
+      preview.replaceChildren(...[h('h3', {}, 'Preview'), totals, warning].filter(Boolean));
     }
     updatePreview();
 

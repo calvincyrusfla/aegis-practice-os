@@ -301,7 +301,7 @@ export async function renderPortalPanel(container, ctx) {
         h('td', {}, row.invited),
         h('td', {}, row.activated),
         h('td', {}, row.lastSignIn),
-        h('td', { class: 'portal__actions' }, ...buttons),
+        h('td', { class: 'portal__actions-cell' }, h('div', { class: 'portal__actions' }, buttons)),
       );
     });
     accountsBox.replaceChildren(
@@ -544,7 +544,7 @@ export async function renderPortalPanel(container, ctx) {
           row.decidedBy,
           row.decidedAt ? h('div', { class: 'muted portal__sub' }, row.decidedAt) : null,
         ),
-        h('td', { class: 'portal__actions' }, ...buttons),
+        h('td', { class: 'portal__actions-cell' }, h('div', { class: 'portal__actions' }, buttons)),
       );
     });
     checkoutBox.replaceChildren(

@@ -25,14 +25,18 @@ the detail is always `false`.
 Money fields (`unbilled_amount`, `ar_balance`, every `totals` amount, `fee_cap_amount`, a team `rate`, the
 amounts on time entries and invoices) are `null` unless the user holds `view_firm_financials` or is on the
 matter's team or responsible for it. Trust balances are also shown to users with `view_trust`.
-`unbilled_minutes` is never hidden. Without `view_all_time`, the time route lists only the user's own entries.
+`unbilled_minutes` and `tracked_minutes` are never hidden. Without `view_all_time`, the time route lists only the user's own entries.
 
 ## How totals are computed
 
 These follow the reports and A/R (`aegis/reports/*`, `aegis/ar/aging.py`):
 
-- unbilled = time entries that are `RELEASED` (not yet billed) and billable: `unbilled_minutes` is the sum of
-  `billable_minutes`, `unbilled_amount` the sum of `amount`
+- unbilled = time entries that are `RELEASED` (not yet billed) and billable, on a matter billed by the hour
+  (`HOURLY` or `HYBRID`): `unbilled_minutes` is the sum of `billable_minutes`, `unbilled_amount` the sum of
+  `amount`. Both are `0` / `"0.00"` on `FLAT_FEE`, `CONTINGENCY` and `PRO_BONO` matters
+- tracked = the same released, billable time on a `FLAT_FEE`, `CONTINGENCY` or `PRO_BONO` matter:
+  `tracked_minutes` is the sum of its `billable_minutes` (no amount; that time is not billed by the hour).
+  It is `0` on hourly and hybrid matters
 - `ar_balance` = the open balance (total minus payments applied minus adjustments) of `ISSUED` or `SENT`
   invoices, credit memos left out; `ar_overdue` is the part of it whose `due_date` is before today
 - `billed_to_date` = total of those invoices; `collected_to_date` = payments applied to them;
@@ -67,13 +71,15 @@ may see, whatever the other filters.
   "practice_area": "Commercial Litigation", "billing_arrangement": "HOURLY", "status": "OPEN",
   "responsible_attorney_id": "uuid", "responsible_attorney_name": "Thomas Whitcombe",
   "opened_date": "2025-03-04",
-  "unbilled_minutes": 330, "unbilled_amount": "1375.00", "ar_balance": "8200.50",
+  "unbilled_minutes": 330, "unbilled_amount": "1375.00", "tracked_minutes": 0, "ar_balance": "8200.50",
   "trust_balance": "5000.00",
   "next_deadline_date": "2026-12-14", "next_deadline_title": "Answer to complaint due"
 }
 ```
 
 `unbilled_amount`, `ar_balance` and `trust_balance` are `null` when the user may not see the money.
+`unbilled_*` counts only hourly and hybrid matters; `tracked_minutes` counts the released, billable minutes on
+flat-fee, contingency and pro bono matters (see "How totals are computed").
 `next_deadline_date` and `next_deadline_title` are `null` when there is no open deadline ahead.
 
 ## GET /api/matters/{id}
