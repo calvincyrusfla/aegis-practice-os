@@ -166,13 +166,17 @@ def _clean_letterhead(value: object) -> dict[str, Any]:
     return clean
 
 
-def _record(session: Session, firm_id: uuid.UUID, technician_id: uuid.UUID, names: list[str]) -> None:
+def _record(
+    session: Session, firm_id: uuid.UUID, technician_id: uuid.UUID | None, names: list[str]
+) -> None:
+    detail = (
+        "Branding applied by the installer"
+        if technician_id is None
+        else "Changed branding: " + ", ".join(names)
+    )
     session.add(
         TechnicianActivity(
-            firm_id=firm_id,
-            technician_id=technician_id,
-            kind="SETTINGS_CHANGE",
-            detail="Changed branding: " + ", ".join(names),
+            firm_id=firm_id, technician_id=technician_id, kind="SETTINGS_CHANGE", detail=detail
         )
     )
     session.flush()
@@ -187,9 +191,12 @@ def _row(session: Session, firm_id: uuid.UUID) -> FirmBranding:
 
 
 def update_branding(
-    session: Session, firm_id: uuid.UUID, technician_id: uuid.UUID, **fields: Any
+    session: Session, firm_id: uuid.UUID, technician_id: uuid.UUID | None, **fields: Any
 ) -> BrandingResult:
-    """Save the given fields. Errors raise ``BAD_BRANDING``/``BAD_COLOR``; contrast problems are warnings."""
+    """Save the given fields. Errors raise ``BAD_BRANDING``/``BAD_COLOR``; contrast problems are warnings.
+
+    ``technician_id`` None means the installer applies it (``updated_by_technician`` stays NULL).
+    """
     allowed = {*SCALAR_FIELDS, "letterhead"}
     unknown = sorted(set(fields) - allowed)
     if unknown:
@@ -229,7 +236,7 @@ def update_branding(
 
 
 def set_logo(
-    session: Session, firm_id: uuid.UUID, technician_id: uuid.UUID, data: bytes, mime: str
+    session: Session, firm_id: uuid.UUID, technician_id: uuid.UUID | None, data: bytes, mime: str
 ) -> None:
     """Store a PNG or SVG logo after ``check_logo`` accepts it; unsafe files raise ``BAD_LOGO``."""
     kind, _width, _height = check_logo(data, mime)
@@ -256,7 +263,7 @@ def _check_icon(data: bytes, mime: str) -> str:
 
 
 def set_icon(
-    session: Session, firm_id: uuid.UUID, technician_id: uuid.UUID, data: bytes, mime: str
+    session: Session, firm_id: uuid.UUID, technician_id: uuid.UUID | None, data: bytes, mime: str
 ) -> None:
     _store_image(session, firm_id, technician_id, "icon", data, _check_icon(data, mime))
 
@@ -268,7 +275,7 @@ def clear_icon(session: Session, firm_id: uuid.UUID, technician_id: uuid.UUID) -
 def _store_image(
     session: Session,
     firm_id: uuid.UUID,
-    technician_id: uuid.UUID,
+    technician_id: uuid.UUID | None,
     which: str,
     data: bytes | None,
     mime: str | None,

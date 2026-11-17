@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <title>First-time setup</title>
+    <link rel="stylesheet" href="/css/tokens.css">
+    <link rel="stylesheet" href="/css/setup.css">
+    <script type="module" src="/js/setup/setup.js"></script>
+  </head>
+  <body>
+    <main class="setup" id="setup-main">
+      <h1 id="setup-title">First-time setup</h1>
+      <p class="muted" id="loading" role="status">Loading…</p>
+      <p class="error" id="error" role="alert" hidden></p>
+
+      <section id="step-firm" hidden>
+        <h2>Step 1 of 3: the firm</h2>
+        <form id="form-firm" novalidate>
+          <label for="firm-name">Firm name</label>
+          <input id="firm-name" name="firm-name" type="text" maxlength="200" autocomplete="off" required>
+          <label for="firm-timezone">Time zone</label>
+          <input id="firm-timezone" name="firm-timezone" type="text" list="timezones" autocomplete="off"
+                 placeholder="America/New_York" required>
+          <datalist id="timezones"></datalist>
+          <p class="hint">Use a time zone name such as America/Chicago.</p>
+          <button type="submit">Next</button>
+        </form>
+      </section>
+
+      <section id="step-technician" hidden>
+        <h2 id="technician-heading">Step 2 of 3: the technician account</h2>
+        <p>The technician account manages the setup and branding of this installation. Keep its
+          passphrase safe.</p>
+        <form id="form-technician" novalidate>
+          <label for="tech-username">Username</label>
+          <input id="tech-username" type="text" maxlength="80" autocomplete="off" required>
+          <label for="tech-display">Display name</label>
+          <input id="tech-display" type="text" maxlength="200" autocomplete="off" required>
+          <label for="tech-pass">Passphrase</label>
+          <input id="tech-pass" type="password" autocomplete="new-password" required>
+          <label for="tech-pass2">Passphrase again</label>
+          <input id="tech-pass2" type="password" autocomplete="new-password" required>
+          <p class="hint">The passphrase must be at least 14 characters long and mix at least two kinds
+            of characters (lower case, upper case, digits or symbols).</p>
+          <div class="actions">
+            <button type="button" class="secondary" id="back-to-firm" hidden>Back</button>
+            <button type="submit" id="create-account">Create the account</button>
+          </div>
+        </form>
+      </section>
+
+      <section id="step-authenticator" hidden>
+        <h2>Step 3 of 3: set up your authenticator app</h2>
+        <p class="strong">Add this to your authenticator app now. It will not be shown again.</p>
+        <p>In your authenticator app choose "Enter a setup key" (or add the link below), then type the
+          key and name the account. Choose a time-based key.</p>
+        <h3>Setup key</h3>
+        <p class="code" id="secret"></p>
+        <h3>Setup link</h3>
+        <p class="code" id="otpauth"></p>
+        <p class="warnings" id="warnings" hidden></p>
+        <form id="form-confirm" novalidate>
+          <label for="confirm-code">Enter the 6-digit code the app shows now</label>
+          <input id="confirm-code" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6"
+                 autocomplete="one-time-code" required>
+          <button type="submit">Check the code</button>
+        </form>
+        <p class="good" id="confirmed" role="status" hidden>The code is right. Your authenticator app is set up.</p>
+        <p><button type="button" id="open-app" disabled>Open</button></p>
+      </section>
+    </main>
+    <noscript>This page needs JavaScript turned on.</noscript>
+  </body>
+</html>
