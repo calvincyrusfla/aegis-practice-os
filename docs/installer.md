@@ -43,6 +43,10 @@ Close the app, then copy the whole `%LOCALAPPDATA%\<short_name>` folder. To rest
 
 Use Windows Settings > Apps. The uninstaller asks "Also delete my data"; answer No (the default) to keep the data folder, Yes to remove it. Silent uninstalls keep the data unless `/DELETEDATA=1` is passed.
 
+## Troubleshooting
+
+- **PostgreSQL could not start: "Access is denied."** pg_ctl drops administrator rights before it starts postgres, so the data folder must be writable by your own user account, not only by Administrators. The launcher grants your user full control of the data folder (`icacls <folder> /grant "<DOMAIN>\<USER>:(OI)(CI)F" /T /Q`) each time it starts; if that failed (see the warning in the launcher output), run the same command yourself, or move the folder (`AEGIS_DESKTOP_DATA_DIR`) under `%LOCALAPPDATA%`.
+
 ## Known limits (until 12b)
 
 - No technician account creation and no branding applied at first run yet; they follow in 12b.

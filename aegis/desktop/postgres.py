@@ -9,9 +9,12 @@ import time
 from collections.abc import Sequence
 from urllib.parse import quote
 
-from aegis.desktop.paths import AppPaths, LauncherError
+from aegis.desktop.paths import AppPaths, LauncherError, ensure_data_dirs
 
 SUPERUSER = "aegis_owner"
+START_ACCESS_HINT = (
+    "If this says Access is denied, the data folder may not be writable by your user account."
+)
 HOST = "127.0.0.1"
 COMMAND_TIMEOUT = 60
 START_TIMEOUT = 60
@@ -68,8 +71,7 @@ def _run(paths: AppPaths, args: Sequence[str], what: str, timeout: int = COMMAND
 
 def initdb(paths: AppPaths, password: str) -> None:
     """Create a new data directory with SCRAM authentication and a UTF8 database."""
-    paths.logs.mkdir(parents=True, exist_ok=True)
-    paths.data_dir.mkdir(parents=True, exist_ok=True)
+    ensure_data_dirs(paths)
     pwfile = paths.data_dir / "pg.pwfile"
     fd = os.open(pwfile, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
@@ -128,7 +130,7 @@ def running_port(paths: AppPaths) -> int | None:
 
 def start(paths: AppPaths, port: int) -> None:
     """Start the server on 127.0.0.1:<port>, logging to the postgres log. Does not wait."""
-    paths.logs.mkdir(parents=True, exist_ok=True)
+    ensure_data_dirs(paths)
     args = [
         paths.pg_tool("pg_ctl"),
         "start",
@@ -156,7 +158,7 @@ def start(paths: AppPaths, port: int) -> None:
     except subprocess.TimeoutExpired as exc:
         raise _fail(paths, "start", "pg_ctl start timed out.") from exc
     if done.returncode != 0:
-        raise _fail(paths, "start")
+        raise _fail(paths, "start", f"Data folder: {paths.data_dir}\n{START_ACCESS_HINT}")
 
 
 def wait_ready(paths: AppPaths, port: int, timeout: float = START_TIMEOUT) -> None:

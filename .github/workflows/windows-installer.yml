@@ -73,9 +73,10 @@ jobs:
           $setupLog = Join-Path $temp 'setup.log'
           $outLog = Join-Path $temp 'launcher-out.log'
           $errLog = Join-Path $temp 'launcher-err.log'
-          $dataDir = Join-Path $temp 'aegis-smoke-data'
+          # A per-user data folder, like a real install (RUNNER_TEMP grants only Administrators).
+          $dataDir = Join-Path $env:LOCALAPPDATA 'AegisSmokeData'
           $appDir = Join-Path $env:LOCALAPPDATA "Programs\$shortName"
-          New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
+          if (Test-Path $dataDir) { Remove-Item -Recurse -Force $dataDir }
 
           function Show-Tail([string]$path) {
             if (Test-Path $path) { Write-Host "--- $path ---"; Get-Content $path -Tail 80 }
@@ -157,3 +158,7 @@ jobs:
             throw "Program folder still exists after uninstall: $appDir"
           }
           Write-Host 'Uninstalled; program folder removed.'
+
+          # 5. Remove the smoke test's data folder.
+          if (Test-Path $dataDir) { Remove-Item -Recurse -Force $dataDir }
+          Write-Host "Removed data folder $dataDir"

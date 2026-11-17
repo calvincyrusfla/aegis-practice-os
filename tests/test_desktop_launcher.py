@@ -8,10 +8,12 @@ import socket
 import subprocess
 import urllib.request
 from pathlib import Path
+from typing import Any
 
 import pytest
 
 from aegis.desktop import launcher, postgres
+from aegis.desktop import paths as desktop_paths
 from aegis.desktop.paths import (
     DATA_DIR_ENV,
     PG_BIN_ENV,
@@ -66,6 +68,54 @@ def test_config_round_trip(tmp_path: Path) -> None:
     assert read_config(paths) == config
     if os.name != "nt":
         assert paths.config_file.stat().st_mode & 0o077 == 0
+
+
+def test_icacls_grant_on_simulated_windows(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    paths = _paths(tmp_path)
+    paths.data_dir.mkdir(parents=True)
+    calls: list[tuple[list[str], dict[str, Any]]] = []
+
+    def fake_run(args: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        calls.append((args, kwargs))
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    monkeypatch.setattr(desktop_paths.subprocess, "run", fake_run)
+    monkeypatch.setattr(desktop_paths.os, "name", "nt")
+    try:
+        desktop_paths.grant_user_full_control(paths.data_dir, {"USERDOMAIN": "FIRM", "USERNAME": "alice"})
+    finally:
+        monkeypatch.undo()
+
+    assert len(calls) == 1
+    args, kwargs = calls[0]
+    assert args == ["icacls", str(paths.data_dir), "/grant", "FIRM\\alice:(OI)(CI)F", "/T", "/Q"]
+    assert kwargs["timeout"] == 60
+    assert "shell" not in kwargs or kwargs["shell"] is False
+
+
+def test_icacls_missing_only_warns(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def missing(args: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        raise FileNotFoundError(args[0])
+
+    monkeypatch.setattr(desktop_paths.subprocess, "run", missing)
+    monkeypatch.setattr(desktop_paths.os, "name", "nt")
+    try:
+        desktop_paths.grant_user_full_control(tmp_path, {"USERDOMAIN": "FIRM", "USERNAME": "alice"})
+    finally:
+        monkeypatch.undo()
+
+
+@pytest.mark.skipif(os.name == "nt", reason="checks the non-Windows behaviour")
+def test_no_icacls_elsewhere(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[list[str]] = []
+
+    def fake_run(args: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    monkeypatch.setattr(desktop_paths.subprocess, "run", fake_run)
+    desktop_paths.ensure_data_dirs(_paths(tmp_path))
+    assert calls == []
 
 
 def test_bad_config_raises(tmp_path: Path) -> None:

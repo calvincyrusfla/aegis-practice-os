@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
+import subprocess
 import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -15,6 +17,9 @@ PG_BIN_ENV = "AEGIS_PG_BIN"
 DEFAULT_SHORT_NAME = "AegisDemo"
 
 CONFIG_KEYS = ("superuser_password", "secret_key", "port", "edition", "app_name")
+ICACLS_TIMEOUT = 60
+
+_log = logging.getLogger(__name__)
 
 
 class LauncherError(Exception):
@@ -95,9 +100,58 @@ def read_config(paths: AppPaths) -> dict[str, Any]:
     return data
 
 
+def _icacls_grant_args(data_dir: Path, environ: Mapping[str, str]) -> list[str] | None:
+    """The icacls command that gives the current user full control of ``data_dir``."""
+    user = environ.get("USERNAME")
+    if not user:
+        return None
+    domain = environ.get("USERDOMAIN")
+    account = f"{domain}\\{user}" if domain else user
+    return ["icacls", str(data_dir), "/grant", f"{account}:(OI)(CI)F", "/T", "/Q"]
+
+
+def grant_user_full_control(data_dir: Path, environ: Mapping[str, str] | None = None) -> None:
+    """On Windows, give the current user explicit full control of the data folder.
+
+    pg_ctl starts postgres with a restricted token that has lost the Administrators group, so a
+    folder whose ACL only grants Administrators would not be writable. Never fails the launch.
+    """
+    if os.name != "nt":
+        return
+    args = _icacls_grant_args(data_dir, os.environ if environ is None else environ)
+    if args is None:
+        _log.warning("USERNAME is not set; not granting access to %s.", data_dir)
+        return
+    try:
+        done = subprocess.run(
+            args,
+            capture_output=True,
+            text=True,
+            timeout=ICACLS_TIMEOUT,
+            check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except FileNotFoundError:
+        _log.warning("icacls was not found; could not grant access to %s.", data_dir)
+        return
+    except subprocess.TimeoutExpired:
+        _log.warning("icacls timed out granting access to %s.", data_dir)
+        return
+    if done.returncode != 0:
+        detail = (done.stderr or done.stdout).strip()
+        _log.warning("icacls could not grant access to %s: %s", data_dir, detail)
+
+
+def ensure_data_dirs(paths: AppPaths) -> None:
+    """Create the data folder, pgdata and logs; on Windows give the current user full control."""
+    for folder in (paths.data_dir, paths.pgdata, paths.logs):
+        folder.mkdir(parents=True, exist_ok=True)
+    grant_user_full_control(paths.data_dir)
+
+
 def write_config(paths: AppPaths, config: dict[str, Any]) -> None:
     """Write config.json atomically, readable only by the current user where the OS allows."""
-    paths.data_dir.mkdir(parents=True, exist_ok=True)
+    ensure_data_dirs(paths)
     tmp = paths.config_file.with_suffix(".json.tmp")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
