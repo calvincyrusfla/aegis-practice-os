@@ -73,6 +73,21 @@ The deadline actions (rules in `docs/deadline-rules.md`) use two new permissions
 
 Ethical walls apply: a walled user never sees a walled matter's deadlines or calendar entries.
 
+## Portal, payments, email filing and settlements
+
+No new permissions are added; these actions (rules in `docs/portal-rules.md` and
+`docs/trust-rules.md`) use existing ones.
+
+| Action | Permission | Roles |
+|--------|------------|-------|
+| Manage portal access (invite a client contact, disable a portal account) | record_payments | MANAGING_PARTNER, PARTNER, BILLING_ADMIN, BOOKKEEPER |
+| Settle, fail or return a simulated checkout payment | record_payments | same |
+| File an email to a matter | record_time | MANAGING_PARTNER, PARTNER, OF_COUNSEL, ASSOCIATE, PARALEGAL, LAW_CLERK |
+| Prepare and send a closing statement | trust_request_disbursement | MANAGING_PARTNER, PARTNER, PARALEGAL, BOOKKEEPER |
+
+Portal users are client contacts, not firm users: they hold no role or permission and see only
+their own client's data. Ethical walls apply to filed emails and statements of a walled matter.
+
 ## Reports
 
 No new permissions are added; the standard reports (`docs/reports.md`) use existing ones.

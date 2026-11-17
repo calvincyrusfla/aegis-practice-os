@@ -166,6 +166,60 @@ Each payout must match a line on the signed statement. Aegis refuses payouts tha
 match or that exceed the line, and rules 10 and 11 still apply.
 *Reason:* the statement is only a protection if the payouts follow it.
 
+### Closing statement detail
+
+**Statement lines.** A closing statement has these lines, each with a description and an amount:
+
+| Line kind | Meaning |
+|-----------|---------|
+| Gross settlement | The total settlement received. Exactly one. |
+| Fee | The firm's fee: a percent of the gross (calculated with `percent_of`, rounded to the cent) or a fixed amount. |
+| Cost | A cost the firm advanced and is repaid from the settlement. Any number. |
+| Lien or other payee | A lien, third-party payment or other payee, with the payee's name. Any number. |
+| Client net | Not entered; always calculated. |
+
+**Statement statuses.** `DRAFT`, then `SENT` (sent for client e-signature as a signature
+request with document kind `CLOSING_STATEMENT`), then `SIGNED`; or `VOID`. A `DRAFT` may be
+sent or voided; a `SENT` statement is `SIGNED` when the client signs, or returned to `DRAFT`
+or voided when the client declines. A `SIGNED` statement stays as it is; to change it, void it
+and prepare a new one.
+*Reason:* the client signs one exact version, and that version must not change afterwards.
+
+**Client-net calculation.** Client net is the gross settlement minus the fee, minus every
+cost, minus every lien or other payee. It must be at least 0; Aegis refuses to send a
+statement whose client net is below 0. All amounts are in cents, so the figures add up exactly.
+*Reason:* the client's share is whatever is left, and it cannot be negative.
+
+**Lines are locked after DRAFT.** Lines can be added, changed or removed only while the
+statement is `DRAFT`. Once it is `SENT`, `SIGNED` or `VOID`, the database refuses any change to
+its lines.
+*Reason:* what the client was shown and what the firm pays out must be the same lines.
+
+**How payouts are checked.** A trust disbursement request for the matter that names a
+statement line must name a line of a `SIGNED` statement of that matter (not a gross, client
+net-only or void statement line, and not a line of a `DRAFT`, `SENT` or `VOID` statement). The
+request amount, added to all other pending-approval and approved requests for the same line,
+can never exceed the line amount. Rejected and cancelled requests do not count. One request
+names one line. Rules 10 and 11 still apply to each request.
+*Reason:* every payout traces to one line the client signed, and the sum paid on a line can
+never pass what the client agreed to, even when requests are made at the same time.
+
+**Worked example (demo showcase S10).** A personal injury matter settles for a gross of
+$150,000.00, received by wire and cleared.
+
+| Line | Calculation | Amount |
+|------|-------------|-------:|
+| Gross settlement | | $150,000.00 |
+| Fee | 33.3333% of gross via `percent_of` | $49,999.95 |
+| Costs | advanced costs | $2,418.60 |
+| Medical lien | Bayview Regional Clinic (fictional) | $6,200.00 |
+| Client net | 150,000.00 - 49,999.95 - 2,418.60 - 6,200.00 | $91,381.45 |
+
+Until the client signs, no payout can name a line. After signing, a request of $6,200.00 to
+Bayview Regional Clinic matches the lien line exactly. A second request of $0.01 for that line
+is refused because the line is already used up; a request of $91,381.46 for the client's net
+is refused because it is above the line.
+
 ## Bank account types
 
 **Rule 22. Both pooled interest-bearing (IOLTA) and separate interest-bearing trust accounts
