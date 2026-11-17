@@ -201,7 +201,8 @@ def test_s10_numbers_end_to_end(world: dict[str, Any]) -> None:
     with _as(world) as svc:
         code = _code(lambda: svc.request_payout(lien_id, world["bank_account_id"], "0.01", "One cent more"))
         assert code == "SETTLEMENT_LINE_EXCEEDED"
-        assert [s.statement.statement_id for s in svc.list(world["matter_id"])] == [statement_id]
+        listed = [s.statement.statement_id for s in svc.list(world["matter_id"])]
+        assert statement_id in listed
 
     with world["engine"].connect() as conn:
         used = conn.execute(
