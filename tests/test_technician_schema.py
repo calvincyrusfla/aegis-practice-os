@@ -13,6 +13,7 @@ import pytest
 from alembic import command
 from sqlalchemy import inspect, text
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import DataError
 from sqlalchemy.orm import Session
 
 from aegis.db import alembic_config, make_engine, upgrade_head
@@ -238,9 +239,12 @@ def test_branding_colors_mime_and_logo_size(db_session: Session) -> None:
     branding(db_session, seed)
     update = "UPDATE firm_branding SET {} WHERE firm_id = :f"
     for column in ("primary_color", "accent_color"):
-        for bad in ("123456", "#12345", "#1234567", "#12345G", "blue"):
+        for bad in ("123456", "#12345", "#12345G", "blue"):
             with rejected(db_session, f"firm_branding_{column}_check"):
                 run(db_session, update.format(f"{column} = :v"), f=seed.firm, v=bad)
+        # Eight characters never reach the CHECK: char(7) itself refuses them.
+        with pytest.raises(DataError), db_session.begin_nested():
+            run(db_session, update.format(f"{column} = :v"), f=seed.firm, v="#1234567")
         run(db_session, update.format(f"{column} = :v"), f=seed.firm, v="#1a2B3c")
     with rejected(db_session, "firm_branding_logo_mime_check"):
         run(db_session, update.format("logo = :b, logo_mime = 'image/gif'"), f=seed.firm, b=b"gif")
