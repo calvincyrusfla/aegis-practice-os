@@ -1,9 +1,13 @@
 """Support sessions: the technician asks, a managing partner decides (docs/technician-and-branding.md).
 
-``request_session`` is the technician side. ``SupportAdmin`` is the managing partner side: list, approve,
-deny and end. ``expire_due`` expires approved sessions past their end and requests nobody answered for
-24 hours. ``active_session`` is the check made before the technician may see client data. Every step
-writes an insert-only ``technician_activity`` row. The caller owns the transaction.
+``request_session``, ``technician_sessions`` and ``cancel_request`` are the technician side.
+``SupportAdmin`` is the managing partner side: list, approve, deny and end. ``expire_due`` expires
+approved sessions past their end and requests nobody answered for 24 hours. ``active_session`` is the
+check made before the technician may see client data. Every step writes an insert-only
+``technician_activity`` row. The caller owns the transaction.
+
+Activity rows are ordered by ``occurred_at`` and then ``activity_id`` (a UUIDv7, strictly increasing in
+one process), so rows written in the same transaction with the same timestamp keep their real order.
 """
 
 from __future__ import annotations
@@ -38,8 +42,12 @@ __all__ = [
     "SessionView",
     "SupportAdmin",
     "active_session",
+    "activity_views",
+    "cancel_request",
     "expire_due",
     "request_session",
+    "session_view",
+    "technician_sessions",
 ]
 
 MIN_REASON_LENGTH = 10
@@ -239,6 +247,107 @@ def active_session(
     ).scalar_one_or_none()
 
 
+def session_view(session: Session, support: SupportSession) -> SessionView:
+    """The view of one support session, with the technician's and the decider's names."""
+    technician = session.get(TechnicianAccount, support.technician_id)
+    decider = None if support.decided_by is None else session.get(User, support.decided_by)
+    return SessionView(
+        session_id=support.session_id,
+        technician_id=support.technician_id,
+        technician_name="" if technician is None else technician.display_name,
+        reason=support.reason,
+        requested_minutes=support.requested_minutes,
+        status=support.status,
+        requested_at=support.requested_at,
+        decided_by=support.decided_by,
+        decided_by_name=None if decider is None else decider.full_name,
+        decided_at=support.decided_at,
+        decision_note=support.decision_note,
+        starts_at=support.starts_at,
+        expires_at=support.expires_at,
+        ended_by=support.ended_by,
+        ended_at=support.ended_at,
+    )
+
+
+def technician_sessions(
+    session: Session, firm_id: UUID, technician_id: UUID, now: datetime | None = None
+) -> SessionViews:
+    """The technician's own sessions, newest first. Overdue ones are expired first."""
+    expire_due(session, firm_id, _now(now))
+    rows = session.execute(
+        select(SupportSession)
+        .where(SupportSession.firm_id == firm_id, SupportSession.technician_id == technician_id)
+        .order_by(SupportSession.requested_at.desc(), SupportSession.session_id.desc())
+    ).scalars()
+    return [session_view(session, s) for s in rows.all()]
+
+
+def cancel_request(
+    session: Session, firm_id: UUID, technician_id: UUID, session_id: UUID, now: datetime | None = None
+) -> SessionView:
+    """The technician withdraws its own waiting request.
+
+    The database only lets a request move to approved, denied or expired, so a cancelled request is
+    marked ``EXPIRED`` and logged as ``SUPPORT_EXPIRED`` saying the technician cancelled it.
+    """
+    when = _now(now)
+    expire_due(session, firm_id, when)
+    support = session.get(SupportSession, session_id)
+    if support is None or support.firm_id != firm_id or support.technician_id != technician_id:
+        raise NotFound(
+            "SUPPORT_SESSION_NOT_FOUND", "That support session does not exist. Reload the list."
+        )
+    if support.status != "REQUESTED":
+        raise AegisError(
+            "SESSION_NOT_REQUESTED", f"That support session is {support.status.lower()}, not waiting."
+        )
+    support.status = "EXPIRED"
+    session.flush()
+    _log(
+        session,
+        firm_id,
+        technician_id,
+        support,
+        "SUPPORT_EXPIRED",
+        "The technician cancelled the support request.",
+        when,
+    )
+    return session_view(session, support)
+
+
+def activity_views(
+    session: Session, firm_id: UUID, limit: int = 200, kind: str | None = None
+) -> ActivityViews:
+    """The firm's technician activity, newest first (``occurred_at``, then ``activity_id``)."""
+    if kind is not None and kind not in ACTIVITY_KIND:
+        raise AegisError("INVALID_KIND", f"The kind must be one of: {', '.join(ACTIVITY_KIND)}.")
+    capped = max(1, min(limit, MAX_ACTIVITY_LIMIT))
+    joined = TechnicianAccount.technician_id == TechnicianActivity.technician_id
+    query = (
+        select(TechnicianActivity, TechnicianAccount.display_name)
+        .outerjoin(TechnicianAccount, joined)
+        .where(TechnicianActivity.firm_id == firm_id)
+    )
+    if kind is not None:
+        query = query.where(TechnicianActivity.kind == kind)
+    newest_first = (TechnicianActivity.occurred_at.desc(), TechnicianActivity.activity_id.desc())
+    rows = session.execute(query.order_by(*newest_first).limit(capped)).tuples()
+    return [
+        ActivityView(
+            activity_id=a.activity_id,
+            technician_id=a.technician_id,
+            technician_name=name,
+            session_id=a.session_id,
+            kind=a.kind,
+            detail=a.detail,
+            path=a.path,
+            occurred_at=a.occurred_at,
+        )
+        for a, name in rows.all()
+    ]
+
+
 class SupportAdmin:
     """Managing partner side of support sessions."""
 
@@ -255,25 +364,7 @@ class SupportAdmin:
             )
 
     def _view(self, support: SupportSession) -> SessionView:
-        technician = self.session.get(TechnicianAccount, support.technician_id)
-        decider = None if support.decided_by is None else self.session.get(User, support.decided_by)
-        return SessionView(
-            session_id=support.session_id,
-            technician_id=support.technician_id,
-            technician_name="" if technician is None else technician.display_name,
-            reason=support.reason,
-            requested_minutes=support.requested_minutes,
-            status=support.status,
-            requested_at=support.requested_at,
-            decided_by=support.decided_by,
-            decided_by_name=None if decider is None else decider.full_name,
-            decided_at=support.decided_at,
-            decision_note=support.decision_note,
-            starts_at=support.starts_at,
-            expires_at=support.expires_at,
-            ended_by=support.ended_by,
-            ended_at=support.ended_at,
-        )
+        return session_view(self.session, support)
 
     def _get(self, session_id: UUID) -> SupportSession:
         support = self.session.get(SupportSession, session_id)
@@ -293,7 +384,7 @@ class SupportAdmin:
         if status is not None:
             query = query.where(SupportSession.status == status)
         rows = self.session.execute(
-            query.order_by(SupportSession.requested_at.desc(), SupportSession.session_id)
+            query.order_by(SupportSession.requested_at.desc(), SupportSession.session_id.desc())
         ).scalars()
         return [self._view(s) for s in rows.all()]
 
@@ -382,33 +473,4 @@ class SupportAdmin:
                 "PERMISSION_DENIED",
                 "You don't have permission to view technician activity. Ask a managing partner.",
             )
-        if kind is not None and kind not in ACTIVITY_KIND:
-            raise AegisError("INVALID_KIND", f"The kind must be one of: {', '.join(ACTIVITY_KIND)}.")
-        capped = max(1, min(limit, MAX_ACTIVITY_LIMIT))
-        query = (
-            select(TechnicianActivity, TechnicianAccount.display_name)
-            .outerjoin(
-                TechnicianAccount, TechnicianAccount.technician_id == TechnicianActivity.technician_id
-            )
-            .where(TechnicianActivity.firm_id == self.user.firm_id)
-        )
-        if kind is not None:
-            query = query.where(TechnicianActivity.kind == kind)
-        rows = self.session.execute(
-            query.order_by(TechnicianActivity.occurred_at.desc(), TechnicianActivity.activity_id).limit(
-                capped
-            )
-        ).tuples()
-        return [
-            ActivityView(
-                activity_id=a.activity_id,
-                technician_id=a.technician_id,
-                technician_name=name,
-                session_id=a.session_id,
-                kind=a.kind,
-                detail=a.detail,
-                path=a.path,
-                occurred_at=a.occurred_at,
-            )
-            for a, name in rows.all()
-        ]
+        return activity_views(self.session, self.user.firm_id, limit, kind)
