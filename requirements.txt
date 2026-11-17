@@ -5,3 +5,4 @@ psycopg[binary]==3.2.9
 alembic==1.16.1
 tzdata==2025.2
 reportlab==4.4.4
+cryptography==44.0.0
