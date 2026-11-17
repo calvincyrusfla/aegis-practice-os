@@ -332,6 +332,34 @@ for 60% of them (first 60% by invoice number), the rest open.
 - **Sync log:** one `CREATE` row (provider `SIMULATED`) per deadline, trigger event and calendar
   event, logged at the instant the object was created.
 
+#### 7.3.3 Portal and filed emails (`aegis/demo/portal_history.py`)
+
+- **Portal accounts:** one per client, for its primary contact (who always has an `example.com`
+  address), invited by Victor Lund. The client of the A−12 off-cycle invoice (showcase S9) and 8
+  other clients (seeded choice among clients with sent invoices) are `ACTIVE`: invited on a work
+  day between A−200 and A−30 and activated exactly one day later; the invitation link is used, so
+  they keep no token hash. 3 more clients are `INVITED` between A−25 and A−3: a token hash is set,
+  there is no activation and no activity. Only clients that existed before the invitation qualify.
+- **Portal activity:** each active account has 2 to 4 visits on work days within the last 60 days
+  (A−60 to A−1, after activation), at 09:00–16:59 firm time. A visit is a `SIGN_IN` followed by 1
+  or 2 views: `VIEW_INVOICE` of one of the client's invoices sent before the visit, or
+  `VIEW_TRUST_STATEMENT` of one of its matters with trust entries (`object_id` is the matter).
+  `last_sign_in_at` is the latest sign-in.
+- **Showcase S9:** the S9 account signs in on A−2 at 15:19 firm time and views the A−12 invoice
+  at 15:20. It is the only view of that invoice, and the S9 account has no other activity on A−2.
+- **No checkout payments** in the base data; they are started live in the demo.
+- **Filed emails behind the suggestions:** every `OPEN` `EMAIL` activity signal dated A has one
+  `filed_emails` row with `signal_id` set, on the signal's matter, filed by the signal's user at
+  the signal's instant and sent 5 to 40 minutes earlier. The sender is the primary contact of the
+  matter's client, the recipient the filing user. The subject is "Re: <topic> [<matter number>]".
+  The plain-text body is built from fictional sentences to an exact word count, so that the filing
+  estimate (6 minutes per started 250 words, 6 to 30) gives the signal's measured minutes rounded
+  up to 6 and kept within 6 to 30; it matches the measured minutes exactly when they are 6, 12,
+  18, 24 or 30. The Message-ID has the form `<demo-YYYYMMDD-NNNN@example.com>`.
+- **Earlier filed emails:** 60 more on seeded work days from H to A−1, without a signal, each on a
+  matter open that day and filed by a team member who is not walled off, 40 to 900 words, about a
+  quarter with one attachment name and size (no contents).
+
 ### 7.4 Open invoices and payments
 
 A/R ages by days since invoice date, buckets 0–30, 31–60, 61–90, 91–120, over 120.
