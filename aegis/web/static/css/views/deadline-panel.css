@@ -1,0 +1,265 @@
+/* Deadline detail panel and the deadline dialogs (calendar/deadline-panel.js, calendar/deadline-forms.js). */
+
+.dl-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--color-card);
+  color: var(--color-ink);
+  border: var(--hairline) solid var(--color-line);
+  border-radius: var(--radius);
+}
+
+.dl-panel__title {
+  margin: 0;
+  font-size: var(--font-size-large);
+}
+
+.dl-panel__heading {
+  margin: var(--space-2) 0 var(--space-1);
+  font-size: var(--font-size-base);
+  color: var(--color-ink-secondary);
+}
+
+.dl-panel__facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+}
+
+.dl-panel__row {
+  display: contents;
+}
+
+.dl-panel__row dt {
+  color: var(--color-ink-secondary);
+}
+
+.dl-panel__row dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.dl-panel__rule {
+  padding: var(--space-3);
+  background: var(--color-well);
+  border-radius: var(--radius);
+}
+
+.dl-panel__actions,
+.dl-panel__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.dl-panel__actions {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.dl-panel__self {
+  margin: 0;
+}
+
+.dl-badge {
+  display: inline-block;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius);
+  font-size: var(--font-size-small);
+  font-weight: 600;
+  background: var(--color-neutral-fill);
+  color: var(--color-neutral-ink);
+}
+
+.dl-badge--done {
+  background: var(--color-good);
+  color: var(--color-good-ink);
+}
+
+.dl-badge--danger {
+  background: var(--color-critical);
+  color: var(--color-critical-ink);
+}
+
+.dl-badge--warn {
+  background: var(--color-gold-fill);
+  color: var(--color-gold-fill-ink);
+}
+
+.dl-history {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dl-history__item {
+  padding: var(--space-1) 0;
+  border-bottom: var(--hairline) solid var(--color-line);
+}
+
+.dl-history__head {
+  font-weight: 600;
+}
+
+.dl-history__note {
+  margin: var(--space-1) 0 0;
+}
+
+/* ---- Dialogs ---- */
+
+.dl-dialog {
+  width: min(560px, calc(100vw - 2 * var(--space-6)));
+}
+
+.dl-dialog--wide {
+  width: min(820px, calc(100vw - 2 * var(--space-6)));
+}
+
+.dl-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.dl-form__fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.dl-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.dl-field[hidden] {
+  display: none;
+}
+
+.dl-field--wide,
+.dl-form__fields > .dl-rules-label {
+  grid-column: 1 / -1;
+}
+
+.dl-field__label {
+  font-weight: 600;
+}
+
+.dl-field__hint {
+  margin: 0;
+  font-size: var(--font-size-small);
+}
+
+.dl-errors:empty {
+  display: none;
+}
+
+.dl-errors .error {
+  margin: 0;
+  color: var(--color-critical);
+}
+
+.dl-notice:empty {
+  display: none;
+}
+
+.dl-notice {
+  margin: 0;
+  padding: var(--space-2);
+  background: var(--color-well);
+  border-radius: var(--radius);
+}
+
+.dl-rules-label {
+  margin: 0;
+  font-size: var(--font-size-small);
+}
+
+.dl-typeahead {
+  position: relative;
+}
+
+.dl-typeahead .input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.dl-typeahead__list {
+  position: absolute;
+  z-index: 10;
+  top: 100%;
+  left: 0;
+  right: 0;
+  max-height: 240px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  background: var(--color-card);
+  border: var(--hairline) solid var(--color-line);
+  border-radius: var(--radius);
+}
+
+.dl-typeahead__option,
+.dl-typeahead__empty {
+  padding: var(--space-1) var(--space-2);
+}
+
+.dl-typeahead__option {
+  cursor: pointer;
+}
+
+.dl-typeahead__option:hover,
+.dl-typeahead__option[aria-selected="true"] {
+  background: var(--color-well);
+}
+
+.dl-created {
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+.dl-created__date {
+  color: var(--color-ink-secondary);
+}
+
+.dl-cascade {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.dl-cascade th,
+.dl-cascade td {
+  padding: var(--space-1) var(--space-2);
+  text-align: left;
+  border-bottom: var(--hairline) solid var(--color-line);
+}
+
+.dl-cascade__warning {
+  color: var(--color-critical);
+  font-weight: 600;
+}
+
+.dl-cascade__note {
+  margin: var(--space-2) 0 0;
+}
+
+.dl-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .dl-form__fields {
+    grid-template-columns: 1fr;
+  }
+}
