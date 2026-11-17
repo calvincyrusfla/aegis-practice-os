@@ -826,6 +826,70 @@ line's payee, and sets `settlement_line_id` on the new request in the same call,
 also checks requests that post at once (below the approval threshold). A refused payout
 (`SETTLEMENT_LINE_EXCEEDED`, `TRUST_OVERDRAFT`, `FUNDS_NOT_CLEARED` and so on) leaves nothing posted.
 
+## Branding and technician (migration 0018)
+
+Migration `0018_branding_technician` adds four firm-scoped tables with row-level security
+(`FOR ALL` on `firm_id`) and the audit trigger. Models are in `aegis/models/technician.py`. The
+audit function `aegis_audit_row` is replaced so that it also leaves `passphrase_hash`,
+`totp_secret_encrypted`, `logo` and `icon` out of `audit_log` (it already left out
+`tax_id_encrypted`); the downgrade restores the version from 0002. Guard errors use
+`ERRCODE = 'P0001'` and the message `CODE: sentence`.
+
+The technician is the implementer, not a firm user and not a seat. Branding is set only by the
+technician. By default the technician sees settings, not client data.
+
+### technician_accounts
+
+`technician_id`, `firm_id`, `username` (CITEXT, unique per firm), `display_name`, `passphrase_hash`
+(TEXT, scrypt hash), `totp_secret_encrypted` (TEXT), `status` (`ACTIVE`, `DISABLED`; default
+`ACTIVE`), `failed_attempts` (default 0, at least 0), `locked_until`, `last_sign_in_at`,
+`created_at`, `updated_at` (kept by trigger). `aegis_app` has SELECT, INSERT and UPDATE.
+
+### firm_branding
+
+One row per firm: `firm_id` is the primary key. Columns: `app_name` (VARCHAR(60), default `Aegis`),
+`short_name` (VARCHAR(24), optional), `logo` (BYTEA) with `logo_mime` (`image/png` or
+`image/svg+xml`), `icon` (BYTEA) with `icon_mime` (`image/png`, `image/x-icon`,
+`image/vnd.microsoft.icon`), `primary_color` and `accent_color` (CHAR(7), `#RRGGBB`, optional),
+`letterhead` (JSONB, default `{}`), `portal_name` (VARCHAR(80)), `email_sender_name`
+(VARCHAR(80)), `hide_powered_by` (default false), `updated_by_technician` (optional, references
+`technician_accounts`) and `updated_at` (kept by trigger). Checks: a logo (or icon) and its MIME
+type are both set or both empty; `octet_length(logo) <= 524288` (512 KB). The SVG content rules
+(no script, `foreignObject`, event attributes or external references) are checked in code, not
+in the database.
+
+### support_sessions
+
+`session_id`, `firm_id`, `technician_id` (references `technician_accounts`), `reason` (TEXT, at
+least 10 characters), `requested_minutes` (30 to 480, default 240), `status` (`REQUESTED`,
+`APPROVED`, `DENIED`, `ENDED`, `EXPIRED`; default `REQUESTED`), `requested_at`, `decided_by`
+(optional, references `users`), `decided_at`, `decision_note`, `starts_at`, `expires_at`,
+`ended_by` (optional, references `users`) and `ended_at`. `starts_at` and `expires_at` are both
+set or both empty, and `expires_at = starts_at + requested_minutes` minutes.
+
+The guard trigger enforces:
+
+- A session is inserted as `REQUESTED` (`SUPPORT_SESSION_STATUS`).
+- Status moves `REQUESTED` to `APPROVED`, `DENIED` or `EXPIRED`, and `APPROVED` to `ENDED` or
+  `EXPIRED`, nothing else (`SUPPORT_SESSION_STATUS`).
+- Approving needs `decided_by` to be a user of the same firm who holds the `MANAGING_PARTNER`
+  role (`SUPPORT_APPROVER`), and `starts_at` with `expires_at = starts_at + requested_minutes`
+  (`SUPPORT_SESSION_WINDOW`).
+- Once the session has left `REQUESTED`, its `reason`, `requested_minutes` and `technician_id`
+  do not change (`SUPPORT_SESSION_LOCKED`).
+
+A partial unique index `support_sessions_open_key` on `(technician_id)` where the status is
+`REQUESTED` or `APPROVED` allows at most one open session per technician.
+
+### technician_activity
+
+Insert-only (`TECHNICIAN_ACTIVITY_IMMUTABLE` on update or delete; `aegis_app` has SELECT and
+INSERT only). Columns: `activity_id`, `firm_id`, `technician_id` (optional: empty for a failed
+sign-in with an unknown username), `session_id` (optional, references `support_sessions`), `kind`
+(`SIGN_IN`, `SIGN_IN_FAILED`, `SIGN_OUT`, `SETTINGS_CHANGE`, `SUPPORT_REQUESTED`,
+`SUPPORT_APPROVED`, `SUPPORT_DENIED`, `SUPPORT_ENDED`, `SUPPORT_EXPIRED`, `DATA_VIEW`), `detail`
+(TEXT, required), `path` (TEXT, optional) and `occurred_at` (default now).
+
 ## Row-level security
 
 Every table except `firms` has `firm_id`, and row-level security is on for all of them. The

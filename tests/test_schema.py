@@ -75,6 +75,10 @@ def test_metadata_has_every_core_table() -> None:
         "filed_emails",
         "settlement_statements",
         "settlement_lines",
+        "firm_branding",
+        "technician_accounts",
+        "support_sessions",
+        "technician_activity",
     }
     assert expected <= set(metadata.tables)
     assert "pending_amount" in metadata.tables["matter_trust_balances"].c
@@ -126,7 +130,7 @@ def test_upgrade_downgrade_upgrade(pg_admin_url: str) -> None:
                     ).scalar_one()
                     assert present is not None
                     head = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-                    assert head == "0017_settlement_payouts"
+                    assert head == "0018_branding_technician"
                     can_delete = connection.execute(
                         text("SELECT has_table_privilege('aegis_app', 'calendar_events', 'DELETE')")
                     ).scalar_one()
