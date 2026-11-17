@@ -88,6 +88,22 @@ No new permissions are added; these actions (rules in `docs/portal-rules.md` and
 Portal users are client contacts, not firm users: they hold no role or permission and see only
 their own client's data. Ethical walls apply to filed emails and statements of a walled matter.
 
+## Technician and support sessions
+
+The technician and support session rules are in `docs/technician-and-branding.md`. The role
+matrix above does not change: no permission is added to any role.
+
+| Action | Permission | Roles |
+|--------|------------|-------|
+| Approve, deny or end a support session | managing partner only (the MANAGING_PARTNER role) | MANAGING_PARTNER |
+| Read the technician activity log | MANAGING_PARTNER, and any role with view_audit_log | MANAGING_PARTNER, PARTNER, BOOKKEEPER |
+| Set or change branding | technician only; no firm role holds it | none (technician) |
+| Request a support session; reset users; import data; manage backups and connector settings | technician only | none (technician) |
+
+The technician is not a firm user. It holds no role, uses its own sign-in and session
+(`aegis_tech`), and never appears in user lists. Its access to client data exists only during an
+approved support session and is read-only. Ethical walls apply in a support session.
+
 ## Reports
 
 No new permissions are added; the standard reports (`docs/reports.md`) use existing ones.
