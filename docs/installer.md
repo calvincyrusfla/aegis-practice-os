@@ -21,6 +21,10 @@ Steps: install `requirements.txt` plus `pyinstaller==6.11.1`; `fetch_postgres.ps
 
 The PostgreSQL version and SHA-256 are the two variables at the top of `installer\fetch_postgres.ps1`. If the hash is empty or wrong the script fails and prints the hash of the file it downloaded; verify it against EnterpriseDB's published value before pinning.
 
+### Updating PostgreSQL
+
+Change `$PgVersion` in `installer\fetch_postgres.ps1` and set `$PgSha256` to an empty string. Run the build once: it stops and prints the SHA-256 of the file it downloaded. Copy that hash into `$PgSha256`, after checking it against the checksum EnterpriseDB publishes when one is available.
+
 `installer\aegis.ico` is not committed as a binary. If the file named by the branding `icon` field is missing, `build.ps1` generates a simple multi-size placeholder icon there. To use a real icon, put a multi-size `.ico` at that path.
 
 ## Make a firm's branding file
@@ -43,4 +47,4 @@ Use Windows Settings > Apps. The uninstaller asks "Also delete my data"; answer 
 
 - No technician account creation and no branding applied at first run yet; they follow in 12b.
 - The installer is unsigned, so Windows SmartScreen may warn.
-- 64-bit Windows only; the PostgreSQL SHA-256 must be pinned before the first build.
+- 64-bit Windows only.
