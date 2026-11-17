@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Client portal</title>
+    <link rel="stylesheet" href="/css/tokens.css">
+    <link rel="stylesheet" href="/css/portal.css">
+    <script type="module" src="/js/portal/portal.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#portal-main">Skip to content</a>
+    <div id="demo-banner" class="banner" role="status" hidden></div>
+    <header class="portal-header" id="portal-header" hidden>
+      <div class="portal-header__inner">
+        <div class="portal-header__who">
+          <p class="firm" id="header-firm"></p>
+          <p class="portal-header__client" id="header-client"></p>
+        </div>
+        <div class="portal-header__user">
+          <span id="header-user"></span>
+          <button type="button" id="sign-out" class="secondary">Sign out</button>
+        </div>
+      </div>
+      <nav class="tabs" id="tabs" aria-label="Portal sections"></nav>
+    </header>
+    <main class="portal" id="portal-main" tabindex="-1">
+      <p class="muted" id="loading" role="status">Loading…</p>
+    </main>
+    <noscript>This page needs JavaScript turned on.</noscript>
+  </body>
+</html>
