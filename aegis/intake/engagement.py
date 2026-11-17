@@ -7,7 +7,7 @@ Fonts and colours come from the invoice renderer so both documents look alike.
 from __future__ import annotations
 
 import io
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 from typing import Any, Literal
@@ -36,6 +36,14 @@ from aegis.billing.pdf import (
     _style,
     hours_text,
     money_text,
+)
+from aegis.branding.documents import (
+    POWERED_BY,
+    DocumentBrand,
+    letterhead_lines,
+    logo_flowable,
+    primary_color,
+    recolor,
 )
 
 Arrangement = Literal["HOURLY", "FLAT_FEE", "CONTINGENCY", "HYBRID"]
@@ -306,26 +314,41 @@ def _has_retainer(letter_: EngagementLetter) -> bool:
     return letter_.retainer_amount is not None and letter_.retainer_amount > 0
 
 
-def _decorate(letter_: EngagementLetter) -> Any:
+def _decorate(letter_: EngagementLetter, brand: DocumentBrand | None = None) -> Any:
+    ink: Any = NAVY if brand is None else primary_color(brand)
+
     def draw(canv: Any, doc: Any) -> None:
         page_w, _ = LETTER_SIZE
         left = 0.9 * inch
         right = page_w - 0.9 * inch
         canv.saveState()
-        canv.setStrokeColor(NAVY)
+        canv.setStrokeColor(ink)
         canv.setLineWidth(0.6)
         canv.line(left, 0.7 * inch, right, 0.7 * inch)
         canv.setFont(FONT, 8)
         canv.setFillColor(GREY)
         canv.drawString(left, 0.52 * inch, DEMO_FOOTER if letter_.demo else letter_.firm_name)
         canv.drawRightString(right, 0.52 * inch, f"Page {canv.getPageNumber()}")
+        if brand is not None and brand.show_powered_by:
+            canv.setFont(FONT, 7)
+            canv.drawCentredString(page_w / 2, 0.36 * inch, POWERED_BY)
         canv.restoreState()
 
     return draw
 
 
-def render_engagement_letter(letter: EngagementLetter, *, compress: bool = True) -> bytes:
+def render_engagement_letter(
+    letter: EngagementLetter, *, compress: bool = True, brand: DocumentBrand | None = None
+) -> bytes:
     """Render the engagement letter to PDF bytes. Pass compress=False for readable streams (tests)."""
+    if brand is not None:
+        lines = letterhead_lines(brand)
+        letter = replace(
+            letter,
+            firm_name=brand.firm_name or letter.firm_name,
+            firm_address_lines=tuple(lines) if any(lines) else letter.firm_address_lines,
+            firm_phone="" if any(lines) else letter.firm_phone,
+        )
     margin = 0.9 * inch
     buf = io.BytesIO()
     template = SimpleDocTemplate(
@@ -339,6 +362,12 @@ def render_engagement_letter(letter: EngagementLetter, *, compress: bool = True)
         author=letter.firm_name,
         pageCompression=1 if compress else 0,
     )
-    draw = _decorate(letter)
-    template.build(_story(letter), onFirstPage=draw, onLaterPages=draw)
+    draw = _decorate(letter, brand)
+    story = _story(letter)
+    if brand is not None:
+        story = recolor(recolor(story, _HEADING, brand), _FIRM, brand)
+        logo = logo_flowable(brand)
+        if logo is not None:
+            story.insert(0, logo)
+    template.build(story, onFirstPage=draw, onLaterPages=draw)
     return buf.getvalue()

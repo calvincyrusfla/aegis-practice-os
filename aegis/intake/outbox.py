@@ -14,6 +14,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from aegis.branding.service import get_branding
 from aegis.errors import AegisError
 from aegis.models.intake import OUTBOX_KIND, OutboxMessage
 
@@ -52,7 +53,10 @@ def record_message(
     related_kind: str | None = None,
     related_id: UUID | None = None,
 ) -> UUID:
-    """Store one message in the outbox and return its id. The caller owns the transaction."""
+    """Store one message in the outbox and return its id. The caller owns the transaction.
+
+    The body starts with ``From: <sender name>`` (the firm's email sender name, else the firm name).
+    """
     if kind not in OUTBOX_KIND:
         raise AegisError("INVALID_OUTBOX_KIND", f"The message kind must be one of: {', '.join(OUTBOX_KIND)}.")
     recipients = [address.strip() for address in to if address.strip()]
@@ -60,13 +64,15 @@ def record_message(
         raise AegisError("RECIPIENT_REQUIRED", "A message needs at least one recipient.")
     if not subject.strip():
         raise AegisError("SUBJECT_REQUIRED", "A message needs a subject.")
+    # The outbox has no sender column, so the sender's display name heads the body.
+    sender = get_branding(session, firm_id).email_sender_name
     message = OutboxMessage(
         firm_id=firm_id,
         kind=kind,
         to_addresses=recipients,
         cc_addresses=[address.strip() for address in cc if address.strip()],
         subject=subject.strip(),
-        body=body,
+        body=f"From: {sender}\n\n{body}",
         attachments=[attachment.as_json() for attachment in attachments],
         related_kind=related_kind,
         related_id=related_id,

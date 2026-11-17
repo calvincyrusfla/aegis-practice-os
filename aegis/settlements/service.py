@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 
 from aegis.audit import with_reason
 from aegis.auth.permissions import Permission, require_matter_access
+from aegis.branding.documents import document_brand
 from aegis.core.money import to_money
 from aegis.errors import AegisError, NotFound, PermissionDenied, from_db_message
 from aegis.models.intake import SignatureRequest
@@ -277,7 +278,7 @@ class SettlementService:
             signer_name=signer_name,
             demo=Permission.reset_demo in self.user.permissions,
         )
-        return render_closing_statement(doc)
+        return render_closing_statement(doc, brand=document_brand(self.session, self.user.firm_id))
 
     def send(self, statement_id: UUID, signer_name: str, signer_email: str) -> StatementSent:
         """Render the closing statement, create the signature request and set the statement to SENT."""

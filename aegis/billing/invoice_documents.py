@@ -29,6 +29,7 @@ from aegis.billing.pdf import (
     TrustBlock,
     render_invoice_pdf,
 )
+from aegis.branding.documents import document_brand
 from aegis.errors import NotFound, PermissionDenied
 from aegis.models.billing import Invoice, InvoiceLine, MatterSplitPayer
 from aegis.models.matters import Matter, MatterTeamMember
@@ -361,7 +362,17 @@ def invoice_doc(session: Session, invoice_id: UUID, is_demo: bool) -> InvoiceDoc
 
 def pdf_bytes(session: Session, invoice_id: UUID, is_demo: bool, compress: bool = True) -> bytes:
     """The stored invoice rendered to PDF bytes."""
-    return render_invoice_pdf(invoice_doc(session, invoice_id, is_demo), compress=compress)
+    doc = invoice_doc(session, invoice_id, is_demo)
+    invoice = _load_invoice_row(session, invoice_id)
+    brand = document_brand(session, invoice.firm_id)
+    return render_invoice_pdf(doc, compress=compress, brand=brand)
+
+
+def _load_invoice_row(session: Session, invoice_id: UUID) -> Invoice:
+    invoice = session.get(Invoice, invoice_id)
+    if invoice is None:
+        raise InvoiceNotFound
+    return invoice
 
 
 def pdf_filename(session: Session, invoice_id: UUID) -> str:

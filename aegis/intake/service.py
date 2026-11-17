@@ -30,6 +30,7 @@ from sqlalchemy.orm import Session
 
 from aegis.audit import with_reason
 from aegis.auth.permissions import Permission, require_matter_access
+from aegis.branding.documents import document_brand
 from aegis.errors import AegisError, NotFound, PermissionDenied, from_db_message
 from aegis.intake.conflicts import normalize
 from aegis.intake.engagement import (
@@ -601,7 +602,8 @@ class IntakeService:
         assert prospect.responsible_attorney_id is not None and prospect.email is not None
         attorney = self._attorney(prospect.responsible_attorney_id)
         try:
-            pdf = render_engagement_letter(self._letter(prospect, attorney))
+            brand = document_brand(self.session, self.user.firm_id)
+            pdf = render_engagement_letter(self._letter(prospect, attorney), brand=brand)
         except ValueError as exc:
             raise AegisError("TERMS_INCOMPLETE", f"The billing terms are incomplete: {exc}.") from None
         token = secrets.token_urlsafe(32)

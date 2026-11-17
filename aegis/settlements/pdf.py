@@ -6,7 +6,7 @@ Fonts and colours come from the invoice renderer so the documents look alike.
 from __future__ import annotations
 
 import io
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -26,6 +26,14 @@ from aegis.billing.pdf import (
     _p,
     _style,
     money_text,
+)
+from aegis.branding.documents import (
+    POWERED_BY,
+    DocumentBrand,
+    letterhead_lines,
+    logo_flowable,
+    primary_color,
+    recolor,
 )
 
 DEMO_NOTE = "This statement is a sample in the demo edition. The firm and people in it are fictional."
@@ -154,26 +162,41 @@ def _story(doc: ClosingStatementDoc) -> list[Any]:
     return story
 
 
-def _decorate(doc: ClosingStatementDoc) -> Any:
+def _decorate(doc: ClosingStatementDoc, brand: DocumentBrand | None = None) -> Any:
+    ink: Any = NAVY if brand is None else primary_color(brand)
+
     def draw(canv: Any, _doc: Any) -> None:
         page_w, _ = LETTER_SIZE
         left = 0.9 * inch
         right = page_w - 0.9 * inch
         canv.saveState()
-        canv.setStrokeColor(NAVY)
+        canv.setStrokeColor(ink)
         canv.setLineWidth(0.6)
         canv.line(left, 0.7 * inch, right, 0.7 * inch)
         canv.setFont(FONT, 8)
         canv.setFillColor(GREY)
         canv.drawString(left, 0.52 * inch, DEMO_FOOTER if doc.demo else doc.firm_name)
         canv.drawRightString(right, 0.52 * inch, f"Page {canv.getPageNumber()}")
+        if brand is not None and brand.show_powered_by:
+            canv.setFont(FONT, 7)
+            canv.drawCentredString(page_w / 2, 0.36 * inch, POWERED_BY)
         canv.restoreState()
 
     return draw
 
 
-def render_closing_statement(doc: ClosingStatementDoc, *, compress: bool = True) -> bytes:
+def render_closing_statement(
+    doc: ClosingStatementDoc, *, compress: bool = True, brand: DocumentBrand | None = None
+) -> bytes:
     """Render the closing statement to PDF bytes. Pass compress=False for readable streams (tests)."""
+    if brand is not None:
+        lines = letterhead_lines(brand)
+        doc = replace(
+            doc,
+            firm_name=brand.firm_name or doc.firm_name,
+            firm_address_lines=tuple(lines) if any(lines) else doc.firm_address_lines,
+            firm_phone="" if any(lines) else doc.firm_phone,
+        )
     margin = 0.9 * inch
     buf = io.BytesIO()
     template = SimpleDocTemplate(
@@ -187,6 +210,12 @@ def render_closing_statement(doc: ClosingStatementDoc, *, compress: bool = True)
         author=doc.firm_name,
         pageCompression=1 if compress else 0,
     )
-    draw = _decorate(doc)
-    template.build(_story(doc), onFirstPage=draw, onLaterPages=draw)
+    draw = _decorate(doc, brand)
+    story = _story(doc)
+    if brand is not None:
+        story = recolor(recolor(story, _HEADING, brand), _FIRM, brand)
+        logo = logo_flowable(brand)
+        if logo is not None:
+            story.insert(0, logo)
+    template.build(story, onFirstPage=draw, onLaterPages=draw)
     return buf.getvalue()
