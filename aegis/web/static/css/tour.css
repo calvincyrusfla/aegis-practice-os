@@ -1,0 +1,175 @@
+/* Guided tour: dimmed backdrop with a cut-out around the target, and the step bubble.
+   Loaded once by js/tour/tour.js. Colours come from tokens.css so firm branding applies. */
+
+.tour {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  /* The whole layer takes the clicks, so the page underneath (target included) cannot be used. */
+  pointer-events: auto;
+}
+
+.tour__shade {
+  position: fixed;
+  background: var(--color-bar);
+  opacity: 0.55;
+}
+
+.tour__ring {
+  position: fixed;
+  border-radius: var(--radius);
+  box-shadow: 0 0 0 var(--focus-ring-width) var(--color-gold-fill);
+  background: transparent;
+}
+
+.tour__ring[hidden] {
+  display: none;
+}
+
+.tour-bubble {
+  position: fixed;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  width: min(340px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  display: flex;
+  flex-direction: column;
+  background: var(--color-card);
+  color: var(--color-ink);
+  border: var(--hairline) solid var(--color-line);
+  border-radius: var(--radius);
+  box-shadow: 0 6px 24px color-mix(in srgb, var(--color-bar) 30%, transparent);
+  font-family: var(--font-ui);
+  font-size: var(--font-size-base);
+  /* Visible so the arrow can stick out of the edge; the content box below scrolls instead. */
+  overflow: visible;
+  transition: top 160ms ease, left 160ms ease, opacity 160ms ease;
+}
+
+.tour-bubble:focus {
+  outline: none;
+}
+
+.tour-bubble:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.tour--waiting .tour-bubble {
+  visibility: hidden;
+  opacity: 0;
+}
+
+.tour-bubble__content {
+  position: relative;
+  z-index: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-4);
+  border-radius: var(--radius);
+}
+
+/* A rotated square on the bubble edge facing the target; half of it sits outside the bubble. */
+.tour-bubble__arrow {
+  position: absolute;
+  z-index: 0;
+  width: 12px;
+  height: 12px;
+  box-sizing: border-box;
+  background: var(--color-card);
+  border: var(--hairline) solid var(--color-line);
+  transform: rotate(45deg);
+  pointer-events: none;
+}
+
+/* Bubble below the target: arrow on the top edge, pointing up. */
+.tour-bubble[data-placement="bottom"] .tour-bubble__arrow {
+  top: -6px;
+  left: calc(var(--tour-arrow-offset, 50%) - 6px);
+  border-right: none;
+  border-bottom: none;
+}
+
+/* Bubble above the target: arrow on the bottom edge, pointing down. */
+.tour-bubble[data-placement="top"] .tour-bubble__arrow {
+  bottom: -6px;
+  left: calc(var(--tour-arrow-offset, 50%) - 6px);
+  border-left: none;
+  border-top: none;
+}
+
+/* Bubble right of the target: arrow on the left edge, pointing left. */
+.tour-bubble[data-placement="right"] .tour-bubble__arrow {
+  left: -6px;
+  top: calc(var(--tour-arrow-offset, 50%) - 6px);
+  border-top: none;
+  border-right: none;
+}
+
+/* Bubble left of the target: arrow on the right edge, pointing right. */
+.tour-bubble[data-placement="left"] .tour-bubble__arrow {
+  right: -6px;
+  top: calc(var(--tour-arrow-offset, 50%) - 6px);
+  border-bottom: none;
+  border-left: none;
+}
+
+.tour-bubble[data-placement="center"] .tour-bubble__arrow,
+.tour-bubble:not([data-placement]) .tour-bubble__arrow {
+  display: none;
+}
+
+.tour-bubble__progress {
+  margin: 0 0 var(--space-1);
+  font-size: var(--font-size-small);
+  color: var(--color-ink-secondary);
+}
+
+.tour-bubble__title {
+  margin: 0 0 var(--space-2);
+  font-size: var(--font-size-large);
+  color: var(--color-ink);
+}
+
+.tour-bubble__body {
+  margin: 0;
+  line-height: 1.45;
+}
+
+.tour-bubble__note {
+  margin: var(--space-2) 0 0;
+  padding: var(--space-2);
+  border-radius: var(--radius);
+  background: var(--color-well);
+  color: var(--color-ink-secondary);
+  font-size: var(--font-size-small);
+}
+
+.tour-bubble__note[hidden],
+.tour-bubble__end[hidden] {
+  display: none;
+}
+
+.tour-bubble__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+.tour-bubble__spacer {
+  flex: 1 1 auto;
+}
+
+.tour-bubble__actions .button:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tour-bubble {
+    transition: none;
+  }
+}
