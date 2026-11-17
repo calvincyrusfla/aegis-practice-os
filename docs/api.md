@@ -150,3 +150,6 @@ number.
 - [Intake, signing and outbox](api-intake.md)
 - [Migration](api-migration.md)
 - [Deadlines, trigger events, calendar and sync log](api-deadlines.md)
+- [Portal access and checkout desk](api-portal-admin.md)
+- [Email filing and closing statements](api-filing-settlements.md)
+- [Client portal](api-portal.md)
