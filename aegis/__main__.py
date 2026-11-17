@@ -1,4 +1,5 @@
-"""Command line entry point: `python -m aegis serve`, `migrate`, `demo reset` and `migration sample`."""
+"""Command line entry point: `python -m aegis serve`, `migrate`, `demo reset`, `migration sample`
+and `technician create` / `technician reset-code`."""
 
 from __future__ import annotations
 
@@ -69,6 +70,60 @@ def _desktop(short_name: str, edition: str, open_browser: bool) -> int:
         return 1
 
 
+def _technician_passphrase() -> str | None:
+    """AEGIS_TECH_PASSPHRASE for scripted installs, else asked twice; None when the two differ."""
+    import getpass
+    import os
+
+    scripted = os.environ.get("AEGIS_TECH_PASSPHRASE")
+    if scripted:
+        return scripted
+    first = getpass.getpass("Technician passphrase (at least 14 characters): ")
+    second = getpass.getpass("Type the passphrase again: ")
+    return first if first == second else None
+
+
+def _technician(settings: Settings, args: argparse.Namespace) -> int:
+    from uuid import UUID
+
+    from aegis.db import make_engine
+    from aegis.errors import AegisError
+    from aegis.technician.accounts import create_account, reset_code, single_firm
+    from aegis.tenancy import firm_session
+
+    try:
+        firm_hint = None if args.firm_id is None else UUID(args.firm_id)
+    except ValueError:
+        print(f"aegis: {args.firm_id!r} is not a firm id.", file=sys.stderr)
+        return 2
+    engine = make_engine(settings.require_database_url())
+    try:
+        firm_id = single_firm(engine, firm_hint)
+        if args.technician_command == "create":
+            passphrase = _technician_passphrase()
+            if passphrase is None:
+                print("aegis: the two passphrases are not the same.", file=sys.stderr)
+                return 2
+            with firm_session(engine, firm_id, None) as session:
+                credentials = create_account(
+                    session, firm_id, args.username, args.name, passphrase, secret_key=settings.secret_key
+                )
+            print(f"Technician account {args.username!r} created.")
+        else:
+            with firm_session(engine, firm_id, None) as session:
+                credentials = reset_code(session, firm_id, args.username, secret_key=settings.secret_key)
+            print(f"New authenticator code issued for {args.username!r}; the old one no longer works.")
+    except AegisError as exc:
+        print(f"aegis: {exc.code}: {exc.message}", file=sys.stderr)
+        return 2
+    finally:
+        engine.dispose()
+    print("Add it to an authenticator app now; it is shown only this once.")
+    print(f"otpauth URI: {credentials.otpauth_uri}")
+    print(f"Secret: {credentials.totp_secret}")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m aegis", description="Aegis Practice OS server.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -93,6 +148,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     desktop.add_argument("--short-name", default="AegisDemo", help="Folder name for the app data.")
     desktop.add_argument("--edition", choices=("demo", "live"), default="demo", help="Edition to run.")
     desktop.add_argument("--no-browser", action="store_true", help="Do not open the browser.")
+    technician = commands.add_parser("technician", help="Technician (implementer) account commands.")
+    technician_commands = technician.add_subparsers(dest="technician_command", required=True)
+    tech_create = technician_commands.add_parser("create", help="Create a technician account.")
+    tech_create.add_argument("--username", required=True, help="Sign-in name.")
+    tech_create.add_argument("--name", required=True, help="Display name.")
+    tech_reset = technician_commands.add_parser("reset-code", help="Issue a new authenticator secret.")
+    tech_reset.add_argument("--username", required=True, help="Sign-in name.")
+    for tech_parser in (tech_create, tech_reset):
+        tech_parser.add_argument(
+            "--firm-id", default=None, help="Firm id (needed only when the database has several firms)."
+        )
     args = parser.parse_args(argv)
 
     if args.command == "desktop":
@@ -106,6 +172,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _serve(settings, args.host, args.port)
         if args.command == "demo":
             return _demo_reset(settings, args.seed, args.anchor)
+        if args.command == "technician":
+            return _technician(settings, args)
         return _migrate(settings)
     except OperationalError as exc:
         print(f"aegis: could not connect to the database: {exc.orig}", file=sys.stderr)
