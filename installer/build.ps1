@@ -76,6 +76,22 @@ $info = [ordered]@{ short_name = $b.short_name; edition = $b.edition; app_name =
 [IO.File]::WriteAllText((Join-Path $PSScriptRoot '_build_info.json'), ($info | ConvertTo-Json),
     (New-Object Text.UTF8Encoding($false)))
 
+# 4b. Branding bundle: the whole branding JSON as firm.json, with the logo file next to it
+$bundle = Join-Path $PSScriptRoot 'branding\_bundle'
+if (Test-Path $bundle) { Remove-Item -Recurse -Force $bundle }
+New-Item -ItemType Directory -Force -Path $bundle | Out-Null
+$firm = Get-Content -Raw -Encoding UTF8 $brandPath | ConvertFrom-Json
+if ($firm.logo) {
+    $logoSrc = Join-Path (Split-Path $brandPath -Parent) $firm.logo
+    if (-not (Test-Path $logoSrc)) { $logoSrc = Join-Path $root $firm.logo }
+    if (-not (Test-Path $logoSrc)) { throw "Logo file not found: $($firm.logo). Fix the 'logo' field in $brandPath." }
+    $logoName = Split-Path $logoSrc -Leaf
+    Copy-Item -LiteralPath $logoSrc -Destination (Join-Path $bundle $logoName)
+    $firm.logo = $logoName
+}
+[IO.File]::WriteAllText((Join-Path $bundle 'firm.json'), ($firm | ConvertTo-Json -Depth 10),
+    (New-Object Text.UTF8Encoding($false)))
+
 # 5. PyInstaller
 $env:AEGIS_BRANDING = $brandPath
 $distRoot = Join-Path $PSScriptRoot 'build\dist'

@@ -222,3 +222,65 @@ def test_pg_ctl_start_output_not_the_server_log(tmp_path: Path, monkeypatch: pyt
     assert Path(seen["stdout"]) == paths.logs / "pg_ctl.log"
     assert Path(seen["stderr"]) == paths.logs / "pg_ctl.log"
     assert Path(seen["stdout"]) != Path(log_arg)
+
+
+def _clean_setup_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in (launcher.SETUP_TOKEN_ENV, launcher.BRANDING_FILE_ENV, DATA_DIR_ENV):
+        monkeypatch.setenv(name, "")
+        monkeypatch.delenv(name)
+
+
+def test_first_run_config_has_setup_token(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    paths = _paths(tmp_path)
+    monkeypatch.setattr(postgres, "initdb", lambda *_args, **_kwargs: None)
+    paths.data_dir.mkdir(parents=True)
+    (paths.data_dir / launcher.SETUP_DONE_FILE).write_text("", encoding="utf-8")
+    config = launcher._first_run_setup(paths, "demo", "TestApp")
+    assert len(config["setup_token"]) >= 40
+    assert read_config(paths)["setup_token"] == config["setup_token"]
+    assert not (paths.data_dir / launcher.SETUP_DONE_FILE).exists()
+
+
+def test_prepare_setup_sets_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _clean_setup_env(monkeypatch)
+    paths = _paths(tmp_path)
+    firm = tmp_path / "firm.json"
+    firm.write_text("{}", encoding="utf-8")
+    config: dict[str, Any] = {"setup_token": "tok123"}
+    token = launcher.prepare_setup(paths, config, str(firm))
+    assert token == "tok123"
+    assert os.environ[launcher.SETUP_TOKEN_ENV] == "tok123"
+    assert os.environ[DATA_DIR_ENV] == str(paths.data_dir)
+    assert os.environ[launcher.BRANDING_FILE_ENV] == str(firm)
+    app = launcher.DesktopApp(paths=paths, port=8123, pg_port=1, first_run=True, setup_token=token)
+    assert app.open_url == "http://127.0.0.1:8123/setup/#tok123"
+
+
+def test_prepare_setup_skips_missing_branding(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _clean_setup_env(monkeypatch)
+    paths = _paths(tmp_path)
+    launcher.prepare_setup(paths, {"setup_token": "t"}, str(tmp_path / "nope.json"))
+    assert launcher.BRANDING_FILE_ENV not in os.environ
+
+
+def test_setup_done_clears_token(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _clean_setup_env(monkeypatch)
+    paths = _paths(tmp_path)
+    config: dict[str, Any] = {"secret_key": "k", "setup_token": "tok123"}
+    desktop_paths.write_config(paths, config)
+    (paths.data_dir / launcher.SETUP_DONE_FILE).write_text("", encoding="utf-8")
+    token = launcher.prepare_setup(paths, config)
+    assert token is None
+    assert "setup_token" not in desktop_paths.read_config(paths)
+    assert desktop_paths.read_config(paths)["secret_key"] == "k"
+    assert not (paths.data_dir / launcher.SETUP_DONE_FILE).exists()
+    assert launcher.SETUP_TOKEN_ENV not in os.environ
+    app = launcher.DesktopApp(paths=paths, port=8123, pg_port=1, first_run=False)
+    assert app.open_url == "http://127.0.0.1:8123/"
+
+
+def test_setup_url_logged(tmp_path: Path) -> None:
+    paths = _paths(tmp_path)
+    launcher._log_setup_url(paths, "http://127.0.0.1:1/setup/#abc")
+    text = (paths.logs / "launcher.log").read_text(encoding="utf-8")
+    assert "Setup: http://127.0.0.1:1/setup/#abc" in text
