@@ -56,60 +56,74 @@ jobs:
 
       - name: Smoke test frozen launcher
         shell: pwsh
+        env:
+          BRANDING_FILE: ${{ inputs.branding || 'installer/branding/aegis-demo.json' }}
         run: |
           $ErrorActionPreference = 'Stop'
           $root = (Get-Location).Path
+          $temp = $env:RUNNER_TEMP
 
-          # Find the frozen one-folder launcher: a dist subfolder holding an exe.
-          $folder = Get-ChildItem -Path (Join-Path $root 'dist') -Directory -Recurse |
-            Where-Object { Get-ChildItem -Path $_.FullName -Filter *.exe -File -ErrorAction SilentlyContinue } |
-            Sort-Object { $_.FullName.Length } |
-            Select-Object -First 1
-          if (-not $folder) { throw 'No frozen launcher folder found under dist/' }
-          $exe = Get-ChildItem -Path $folder.FullName -Filter *.exe -File |
-            Where-Object { $_.Name -notmatch 'unins|setup' } |
-            Select-Object -First 1
-          if (-not $exe) { throw "No launcher exe in $($folder.FullName)" }
-          Write-Host "Launcher: $($exe.FullName)"
+          $shortName = (Get-Content -Raw -Encoding UTF8 (Join-Path $root $env:BRANDING_FILE) | ConvertFrom-Json).short_name
+          if (-not $shortName) { throw "No short_name in $env:BRANDING_FILE" }
 
-          # Temp data dir: the launcher keeps its data under %LOCALAPPDATA%\<short_name>.
-          $tmp = Join-Path $env:RUNNER_TEMP 'aegis-smoke'
-          New-Item -ItemType Directory -Force -Path $tmp | Out-Null
-          $env:LOCALAPPDATA = $tmp
+          $setup = Get-ChildItem -Path (Join-Path $root 'dist') -Filter '*-Setup-*.exe' -File | Select-Object -First 1
+          if (-not $setup) { throw 'No *-Setup-*.exe found under dist/' }
+          Write-Host "Installer: $($setup.FullName)"
 
-          $outLog = Join-Path $env:RUNNER_TEMP 'launcher-out.log'
-          $errLog = Join-Path $env:RUNNER_TEMP 'launcher-err.log'
-          $proc = Start-Process -FilePath $exe.FullName -ArgumentList '--no-browser' `
-            -WorkingDirectory $folder.FullName -PassThru -WindowStyle Hidden `
+          $setupLog = Join-Path $temp 'setup.log'
+          $outLog = Join-Path $temp 'launcher-out.log'
+          $errLog = Join-Path $temp 'launcher-err.log'
+          $dataDir = Join-Path $temp 'aegis-smoke-data'
+          $appDir = Join-Path $env:LOCALAPPDATA "Programs\$shortName"
+          New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
+
+          function Show-Tail([string]$path) {
+            if (Test-Path $path) { Write-Host "--- $path ---"; Get-Content $path -Tail 80 }
+          }
+
+          function Stop-App {
+            Get-Process -Name $shortName -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            Get-Process -Name postgres -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          }
+
+          function Show-Diagnostics {
+            Show-Tail $setupLog
+            Show-Tail $outLog
+            Show-Tail $errLog
+            Get-ChildItem -Path $dataDir -Recurse -Include *.log -File -ErrorAction SilentlyContinue | ForEach-Object { Show-Tail $_.FullName }
+          }
+
+          # 1. Silent install (per-user, into %LOCALAPPDATA%\Programs\<short_name>).
+          $inst = Start-Process -FilePath $setup.FullName -Wait -PassThru -ArgumentList @(
+            '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', "/LOG=$setupLog")
+          if ($inst.ExitCode -ne 0) { Show-Diagnostics; throw "Installer exited with code $($inst.ExitCode)" }
+          $exe = Join-Path $appDir "$shortName.exe"
+          if (-not (Test-Path $exe)) { Show-Diagnostics; throw "Installed launcher not found: $exe" }
+          if (-not (Test-Path (Join-Path $appDir 'pgsql\bin'))) { Show-Diagnostics; throw "pgsql\bin missing in $appDir" }
+          Write-Host "Installed to $appDir"
+
+          # 2. Start the installed app. The launcher takes no arguments and reads no
+          #    no-browser switch; it only reads AEGIS_DESKTOP_DATA_DIR (data folder).
+          $env:AEGIS_DESKTOP_DATA_DIR = $dataDir
+          $proc = Start-Process -FilePath $exe -WorkingDirectory $appDir -PassThru -WindowStyle Hidden `
             -RedirectStandardOutput $outLog -RedirectStandardError $errLog
 
+          # 3. Poll for the port (launcher.lock / config.json) and /health.
           $ok = $false
-          $deadline = (Get-Date).AddSeconds(120)
+          $deadline = (Get-Date).AddSeconds(180)
           try {
             while ((Get-Date) -lt $deadline -and -not $ok) {
               if ($proc.HasExited) { Write-Host "Launcher exited early with code $($proc.ExitCode)"; break }
-
-              # Candidate ports from config.json and launcher logs.
               $ports = New-Object System.Collections.Generic.HashSet[int]
-              Get-ChildItem -Path $tmp -Recurse -Filter config.json -ErrorAction SilentlyContinue | ForEach-Object {
-                try {
-                  $cfg = Get-Content $_.FullName -Raw | ConvertFrom-Json
-                  foreach ($p in $cfg.PSObject.Properties) {
-                    if ($p.Name -match 'port' -and "$($p.Value)" -match '^\d+$') { [void]$ports.Add([int]$p.Value) }
-                  }
-                } catch { }
-              }
-              $logs = @($outLog, $errLog) +
-                (Get-ChildItem -Path $tmp -Recurse -Include *.log -File -ErrorAction SilentlyContinue | ForEach-Object FullName)
-              foreach ($l in $logs) {
-                if (Test-Path $l) {
-                  $text = Get-Content $l -Raw -ErrorAction SilentlyContinue
-                  if ($text) {
-                    foreach ($m in [regex]::Matches($text, '127\.0\.0\.1:(\d+)')) { [void]$ports.Add([int]$m.Groups[1].Value) }
-                  }
+              foreach ($name in 'launcher.lock', 'config.json') {
+                $f = Join-Path $dataDir $name
+                if (Test-Path $f) {
+                  try {
+                    $j = Get-Content $f -Raw | ConvertFrom-Json
+                    if ("$($j.port)" -match '^\d+$' -and [int]$j.port -gt 0) { [void]$ports.Add([int]$j.port) }
+                  } catch { }
                 }
               }
-
               foreach ($port in $ports) {
                 try {
                   $r = Invoke-RestMethod -Uri "http://127.0.0.1:$port/health" -TimeoutSec 3
@@ -119,17 +133,27 @@ jobs:
               if (-not $ok) { Start-Sleep -Seconds 3 }
             }
           } finally {
-            if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
-            # Stop any postgres the launcher left behind.
-            Get-Process -Name postgres -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+            Stop-App
           }
 
           if (-not $ok) {
-            foreach ($l in @($outLog, $errLog)) {
-              if (Test-Path $l) { Write-Host "--- $l ---"; Get-Content $l -Tail 80 }
-            }
-            Get-ChildItem -Path $tmp -Recurse -Include *.log -File -ErrorAction SilentlyContinue | ForEach-Object {
-              Write-Host "--- $($_.FullName) ---"; Get-Content $_.FullName -Tail 80
-            }
-            throw 'Smoke test failed: /health never returned status ok within 120 seconds'
+            Show-Diagnostics
+            throw 'Smoke test failed: /health never returned status ok within 180 seconds'
           }
+
+          # 4. Silent uninstall; the program folder must be gone afterwards.
+          Start-Sleep -Seconds 3
+          $unins = Join-Path $appDir 'unins000.exe'
+          if (-not (Test-Path $unins)) { throw "Uninstaller not found: $unins" }
+          $un = Start-Process -FilePath $unins -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
+          if ($un.ExitCode -ne 0) { throw "Uninstaller exited with code $($un.ExitCode)" }
+          $gone = $false
+          for ($i = 0; $i -lt 30; $i++) {
+            if (-not (Test-Path $appDir)) { $gone = $true; break }
+            Start-Sleep -Seconds 1
+          }
+          if (-not $gone) {
+            Get-ChildItem $appDir -Recurse -ErrorAction SilentlyContinue | Select-Object -First 40 | ForEach-Object { Write-Host $_.FullName }
+            throw "Program folder still exists after uninstall: $appDir"
+          }
+          Write-Host 'Uninstalled; program folder removed.'
