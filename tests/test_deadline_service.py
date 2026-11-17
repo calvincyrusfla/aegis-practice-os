@@ -213,8 +213,13 @@ def test_preview_and_move_with_complete_and_overridden(world: dict[str, Any]) ->
     expected = {c.rule_code: c for c in compute_deadlines(CIRCUIT, "TRIAL_DATE", MOVED_TRIAL)}
     after = _deadlines(world, event_id)
     for code, row in after.items():
+        if code == "EXPERT_DISCLOSURE":
+            continue  # a COMPLETE deadline is never touched by a cascade
         assert row["computed_due_date"] == expected[code].due_date
         assert row["explanation"] == expected[code].explanation
+    complete_before = deadlines["EXPERT_DISCLOSURE"]
+    assert after["EXPERT_DISCLOSURE"]["computed_due_date"] == complete_before["computed_due_date"]
+    assert after["EXPERT_DISCLOSURE"]["explanation"] == complete_before["explanation"]
     assert after["EXPERT_DISCLOSURE"]["due_date"] == deadlines["EXPERT_DISCLOSURE"]["due_date"]
     assert after["EXPERT_DISCLOSURE"]["status"] == "COMPLETE"
     assert after["EXHIBIT_LIST"]["due_date"] == overridden_to
