@@ -203,7 +203,7 @@ def test_open_as_client_is_demo_only(world: dict[str, Any], sign_in: SignIn) -> 
 
 def test_checkout_desk(world: dict[str, Any], sign_in: SignIn) -> None:
     payer = _new_client(world)
-    invoice = _invoice(world, payer, "2026-12-01", "300.00")
+    invoice = _invoice(world, payer, ANCHOR.isoformat(), "300.00")
     settled_id = str(_start(world, payer, "CARD", {invoice: Decimal("100.00")}))
     failed_id = str(_start(world, payer, "ACH", {invoice: Decimal("50.00")}))
     client = sign_in("MANAGING_PARTNER")

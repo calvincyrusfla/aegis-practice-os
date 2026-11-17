@@ -370,12 +370,12 @@ def test_activity_rows_for_each_kind(world: dict[str, Any]) -> None:
         "VIEW_TRUST_STATEMENT",
         "START_PAYMENT",
     }
-    labels = {r.kind: r.label for r in mine}
-    assert labels["VIEW_INVOICE"] == f"Viewed invoice {invoice.invoice_number}"
-    assert labels["DOWNLOAD_INVOICE"] == f"Downloaded invoice {invoice.invoice_number}"
-    assert labels["SIGN_IN"] == "Signed in"
-    assert labels["VIEW_TRUST_STATEMENT"] == "Viewed trust statement"
-    assert labels["START_PAYMENT"] == "Started a payment of $125.50"
+    own = {r.kind: r.label for r in mine if r.object_id in (None, invoice.invoice_id, checkout_id)}
+    assert own["VIEW_INVOICE"] == f"Viewed invoice {invoice.invoice_number}"
+    assert own["DOWNLOAD_INVOICE"] == f"Downloaded invoice {invoice.invoice_number}"
+    assert own["SIGN_IN"] == "Signed in"
+    assert own["VIEW_TRUST_STATEMENT"] == "Viewed trust statement"
+    assert own["START_PAYMENT"] == "Started a payment of $125.50"
     assert all(r.account_name for r in mine)
     assert [r.occurred_at for r in rows] == sorted((r.occurred_at for r in rows), reverse=True)
     assert len(everyone) <= 5
