@@ -5,13 +5,14 @@ import { SECTIONS, visibleSections } from '../../aegis/web/static/js/app.js';
 
 const ids = (sections) => sections.map((section) => section.id);
 
-test('SECTIONS lists Time review between Time and Matters, and Intake after Matters', () => {
+test('SECTIONS lists Time review between Time and Matters, then Intake and Calendar', () => {
   assert.deepEqual(ids(SECTIONS), [
     'my-day',
     'time',
     'review',
     'matters',
     'intake',
+    'calendar',
     'billing',
     'trust',
     'reports',
@@ -30,6 +31,19 @@ test('Intake needs manage_conflicts or open_close_matters', () => {
   assert.deepEqual(ids(visibleSections(['open_close_matters'])), ['intake']);
 });
 
+test('Calendar needs record_time, view_all_matters or manage_deadlines', () => {
+  const calendar = SECTIONS.find((section) => section.id === 'calendar');
+  assert.equal(calendar.label, 'Calendar');
+  assert.deepEqual(calendar.anyOf, ['record_time', 'view_all_matters', 'manage_deadlines']);
+  assert.equal(calendar.arrives, 'Available now');
+  assert.equal(
+    calendar.contains,
+    'Deadlines from the Sample rules (demo), trial dates, hearings and meetings, ' +
+      'with verification and the calendar sync log.',
+  );
+  assert.deepEqual(ids(visibleSections(['manage_deadlines'])), ['calendar']);
+});
+
 test('Reports needs run_reports', () => {
   const reports = SECTIONS.find((section) => section.id === 'reports');
   assert.deepEqual(reports.anyOf, ['run_reports']);
@@ -37,12 +51,18 @@ test('Reports needs run_reports', () => {
 });
 
 test('visibleSections shows the time screens to people who record time', () => {
-  assert.deepEqual(ids(visibleSections(['record_time'])), ['my-day', 'time', 'review', 'matters']);
+  assert.deepEqual(ids(visibleSections(['record_time'])), [
+    'my-day',
+    'time',
+    'review',
+    'matters',
+    'calendar',
+  ]);
 });
 
 test('visibleSections follows each permission', () => {
   assert.deepEqual(ids(visibleSections([])), []);
-  assert.deepEqual(ids(visibleSections(['view_all_matters'])), ['matters']);
+  assert.deepEqual(ids(visibleSections(['view_all_matters'])), ['matters', 'calendar']);
   assert.deepEqual(ids(visibleSections(['review_prebills', 'view_trust'])), ['billing', 'trust']);
   assert.deepEqual(ids(visibleSections(['reset_demo'])), ['settings']);
   assert.deepEqual(

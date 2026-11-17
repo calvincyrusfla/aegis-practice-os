@@ -6,6 +6,7 @@ import {
   addDays,
   cascadeRows,
   groupByDate,
+  instantLabel,
   itemTimeLabel,
   itemTone,
   keptLabel,
@@ -138,6 +139,23 @@ test('item time labels', () => {
   assert.equal(itemTimeLabel({ kind: 'TRIGGER' }), 'All day');
 });
 
+test('item time labels in a firm time zone', () => {
+  const hearing = { kind: 'EVENT', starts_at: '2026-12-03T15:00:00Z', ends_at: '2026-12-03T16:30:00Z' };
+  assert.equal(itemTimeLabel(hearing, 'America/New_York'), '10:00 AM–11:30 AM');
+  assert.equal(itemTimeLabel(hearing), '3:00 PM–4:30 PM');
+  assert.equal(itemTimeLabel(hearing, 'UTC'), '3:00 PM–4:30 PM');
+  const summer = { kind: 'EVENT', starts_at: '2026-07-01T04:05:00Z' };
+  assert.equal(itemTimeLabel(summer, 'America/New_York'), '12:05 AM');
+  assert.equal(itemTimeLabel(hearing, 'Not/AZone'), '3:00 PM–4:30 PM');
+  assert.equal(itemTimeLabel({ kind: 'DEADLINE' }, 'America/New_York'), 'Due');
+});
+
+test('instant labels in a firm time zone', () => {
+  assert.equal(instantLabel('2026-11-16T14:30:00Z', 'America/New_York'), 'Mon 16 Nov 2026, 9:30 AM');
+  assert.equal(instantLabel('2026-11-17T02:00:00Z', 'America/Los_Angeles'), 'Mon 16 Nov 2026, 6:00 PM');
+  assert.equal(instantLabel(null, 'America/New_York'), '');
+});
+
 test('cascade rows', () => {
   const plan = {
     moves: [
@@ -178,8 +196,22 @@ test('nothing renders the text null or undefined', () => {
   }
 });
 
+test('the calendar view keeps its tab in the hash', async () => {
+  const view = await import('../../aegis/web/static/js/views/calendar.js');
+  assert.equal(typeof view.render, 'function');
+  assert.equal(typeof view.unmount, 'function');
+  assert.equal(view.parseCalendarTab('#/calendar/week'), 'week');
+  assert.equal(view.parseCalendarTab('#/calendar/deadlines'), 'deadlines');
+  assert.equal(view.parseCalendarTab('#/calendar/sync'), 'sync');
+  assert.equal(view.parseCalendarTab('#/calendar'), 'month');
+  assert.equal(view.parseCalendarTab('#/calendar/nope'), 'month');
+  assert.equal(view.parseCalendarTab(null), 'month');
+});
+
 test('source lines stay under 110 characters', () => {
-  for (const url of [MODULE_URL, new URL(import.meta.url)]) {
+  const view = new URL('../../aegis/web/static/js/views/calendar.js', import.meta.url);
+  const sections = new URL('./visible-sections.test.mjs', import.meta.url);
+  for (const url of [MODULE_URL, view, sections, new URL(import.meta.url)]) {
     const lines = readFileSync(url, 'utf8').split('\n');
     lines.forEach((line, i) => {
       assert.ok(line.replace(/\r$/, '').length <= 110, url.pathname + ':' + (i + 1));
