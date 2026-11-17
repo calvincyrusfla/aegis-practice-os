@@ -1,27 +1,195 @@
-/* Pay-online dialog and simulated checkout page (client portal). */
+/* Pay-online dialog and simulated checkout page (client portal). Colours come from tokens.css.
+   Loaded by js/portal/checkout.js (ensureStylesheet) after portal.css. */
 
-.checkout { max-width: 40rem; margin: 0 auto; padding: 1rem; }
-.checkout__table { width: 100%; border-collapse: collapse; margin: 0.75rem 0; }
-.checkout__table th,
-.checkout__table td { text-align: left; padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--color-line); }
-.checkout__amount { width: 7rem; }
-.checkout__methods { border: 1px solid var(--color-line); border-radius: 6px; margin: 0.75rem 0; }
-.checkout__method { display: inline-block; margin-right: 1.25rem; }
-.checkout__sum { font-size: 1.1rem; }
-.checkout__error { color: var(--crimson); min-height: 1.2em; }
-.checkout__status { font-weight: 600; }
-.checkout__status--settled { color: var(--sage); }
-.checkout__status--failed,
-.checkout__status--returned { color: var(--crimson); }
-.checkout__facts { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; }
-.checkout__facts dt { color: var(--color-ink-secondary); }
-.checkout__facts dd { margin: 0; }
-.checkout__presenter { margin-top: 1rem; padding: 0.75rem; background: var(--color-well); border-radius: 6px; }
-.checkout__actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
-.checkout__sr {
-  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+/* ---- Checkout status page (a card like the invoice detail) ---- */
+
+.checkout { max-width: 40rem; margin: 0 auto var(--space-4); }
+.checkout h1 { margin-top: 0; }
+
+.checkout__statusline { margin: 0 0 var(--space-3); }
+.checkout__status {
+  display: inline-block;
+  padding: 2px var(--space-3);
+  border-radius: 999px;
+  font-size: var(--font-size-small);
+  font-weight: 600;
+  background: var(--color-neutral-fill);
+  color: var(--color-neutral-ink);
 }
+.checkout__status--pending { background: var(--color-gold-fill); color: var(--color-gold-fill-ink); }
+.checkout__status--settled { background: var(--color-good); color: var(--color-good-ink); }
+.checkout__status--failed { background: var(--color-critical); color: var(--color-critical-ink); }
+.checkout__status--returned { background: var(--color-neutral-fill); color: var(--color-neutral-ink); }
+
+.checkout__facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-2) var(--space-4);
+  margin: 0 0 var(--space-4);
+}
+.checkout__facts dt { color: var(--color-ink-secondary); }
+.checkout__facts dd { margin: 0; font-weight: 600; }
+
+/* ---- Tables (status page and dialog) ---- */
+
+.checkout__table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: var(--space-3) 0;
+  background: var(--color-card);
+}
+.checkout__table caption {
+  text-align: left;
+  font-weight: 600;
+  padding-bottom: var(--space-2);
+}
+.checkout__table th,
+.checkout__table td {
+  text-align: left;
+  vertical-align: middle;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: var(--hairline) solid var(--color-line);
+}
+.checkout__table th {
+  font-size: var(--font-size-small);
+  color: var(--color-ink-secondary);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.checkout__table th.checkout__num,
+.checkout__table td.checkout__num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.checkout__table--paid { border: var(--hairline) solid var(--color-line); }
+.checkout__table--paid tbody tr:last-child td { border-bottom: 0; }
+
+/* ---- Presenter controls ---- */
+
+.checkout__presenter {
+  margin-top: var(--space-4);
+  padding: var(--space-3);
+  background: var(--color-well);
+  border-radius: var(--radius);
+}
+.checkout__presenter > p { margin-top: 0; }
+.checkout__actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+
+/* ---- Pay online dialog ---- */
+
+.checkout__dialog { width: min(560px, calc(100vw - 2 * var(--space-4))); }
+.checkout__dialog .dialog__title { margin-top: 0; }
+.checkout__table--pay th,
+.checkout__table--pay td { padding: var(--space-2); }
+
+/* Checkbox and its visible 'Pay' label on one line. portal.css gives every label
+   display:block and a bottom margin, which would push it off the checkbox's centre line. */
+.checkout__paycell { white-space: nowrap; }
+.checkout__payline { display: inline-flex; align-items: center; gap: var(--space-1); }
+.checkout__paycell input[type="checkbox"] { margin: 0; min-height: 0; width: 18px; height: 18px; }
+.checkout__paycell label {
+  display: inline;
+  margin: 0;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+/* Higher specificity than portal.css input[type="text"] { width: 100% }. */
+.checkout__dialog input.checkout__amount {
+  width: 7rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.checkout__methods {
+  border: var(--hairline) solid var(--color-line);
+  border-radius: var(--radius);
+  margin: var(--space-3) 0;
+  padding: var(--space-2) var(--space-3);
+}
+.checkout__methods legend { font-weight: 600; padding: 0 var(--space-1); }
+.checkout__methods label.checkout__method {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0 var(--space-4) 0 0;
+  font-weight: 400;
+  min-height: 32px;
+}
+.checkout__method input { min-height: 0; margin: 0; }
+
+.checkout__sum { font-size: var(--font-size-large); margin: var(--space-2) 0; }
+.checkout__error { color: var(--color-critical); min-height: 1.2em; margin: var(--space-2) 0; }
+.checkout__error:empty { margin: 0; }
+
+.checkout__dialog .dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+.checkout__dialog .button--primary { background: var(--color-primary); color: var(--color-primary-ink); }
+
+.checkout__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .checkout__dialog input:focus-visible,
 .checkout__dialog button:focus-visible,
 .checkout .button:focus-visible,
-.checkout a:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.checkout a:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* ---- Narrow screens (down to 360px) ---- */
+
+@media (max-width: 480px) {
+  .checkout__dialog { padding: var(--space-3); }
+
+  /* Each invoice becomes a two-line block: Pay + invoice + amount, then due and balance. */
+  .checkout__table--pay thead {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);
+  }
+  .checkout__table--pay,
+  .checkout__table--pay tbody { display: block; width: 100%; }
+  .checkout__table--pay tr {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    grid-template-areas: "pay invoice amount" "due due balance";
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+    padding: var(--space-2) 0;
+    border-bottom: var(--hairline) solid var(--color-line);
+  }
+  .checkout__table--pay td { display: block; padding: 0; border-bottom: 0; }
+  .checkout__table--pay .checkout__paycell { grid-area: pay; }
+  .checkout__table--pay .checkout__invoice { grid-area: invoice; font-weight: 600; }
+  .checkout__table--pay .checkout__amountcell { grid-area: amount; }
+  .checkout__table--pay .checkout__due { grid-area: due; }
+  .checkout__table--pay td.checkout__balance { grid-area: balance; }
+  .checkout__table--pay .checkout__due,
+  .checkout__table--pay .checkout__balance {
+    font-size: var(--font-size-small);
+    color: var(--color-ink-secondary);
+  }
+  .checkout__table--pay .checkout__due:not(:empty)::before,
+  .checkout__table--pay .checkout__balance::before { content: attr(data-label) " "; }
+
+  .checkout__dialog input.checkout__amount { width: 5.5rem; }
+  .checkout__methods label.checkout__method { margin-right: var(--space-3); }
+  .checkout__dialog .dialog__actions > * { flex: 1 1 auto; }
+
+  .checkout__facts { grid-template-columns: 1fr; gap: 0; }
+  .checkout__facts dd { margin-bottom: var(--space-2); }
+}
