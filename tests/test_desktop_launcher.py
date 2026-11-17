@@ -203,3 +203,22 @@ def test_full_first_run_and_second_run(tmp_path: Path) -> None:
     finally:
         second.stop()
     assert not postgres.status(paths)
+
+
+def test_pg_ctl_start_output_not_the_server_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    paths = _paths(tmp_path)
+    seen: dict[str, Any] = {}
+
+    def fake_run(args: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        seen["args"] = args
+        seen["stdout"] = kwargs["stdout"].name
+        seen["stderr"] = kwargs["stderr"].name
+        return subprocess.CompletedProcess(args, 0)
+
+    monkeypatch.setattr(postgres.subprocess, "run", fake_run)
+    postgres.start(paths, 5555)
+    log_arg = seen["args"][seen["args"].index("-l") + 1]
+    assert log_arg == str(paths.pg_log)
+    assert Path(seen["stdout"]) == paths.logs / "pg_ctl.log"
+    assert Path(seen["stderr"]) == paths.logs / "pg_ctl.log"
+    assert Path(seen["stdout"]) != Path(log_arg)

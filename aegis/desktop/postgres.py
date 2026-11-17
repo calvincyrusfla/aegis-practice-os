@@ -7,6 +7,7 @@ import socket
 import subprocess
 import time
 from collections.abc import Sequence
+from pathlib import Path
 from urllib.parse import quote
 
 from aegis.desktop.paths import AppPaths, LauncherError, ensure_data_dirs
@@ -41,8 +42,20 @@ def _fail(paths: AppPaths, what: str, detail: str = "") -> LauncherError:
     message = f"PostgreSQL could not {what}."
     if detail.strip():
         message += f"\n{detail.strip()}"
+    ctl_log = _pg_ctl_log(paths)
+    if ctl_log.is_file():
+        try:
+            ctl_text = ctl_log.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            ctl_text = ""
+        message += f"\nEnd of {ctl_log}:\n" + "\n".join(ctl_text.splitlines()[-_LOG_TAIL_LINES:])
     message += f"\nEnd of {paths.pg_log}:\n{log_tail(paths)}"
     return LauncherError(message)
+
+
+def _pg_ctl_log(paths: AppPaths) -> Path:
+    """pg_ctl's own output file; never the file given to ``pg_ctl -l`` (the server's log)."""
+    return paths.pg_log.parent / "pg_ctl.log"
 
 
 def _creation_flags() -> int:
@@ -141,9 +154,10 @@ def start(paths: AppPaths, port: int) -> None:
         "-o",
         f"-p {port} -c listen_addresses={HOST}",
     ]
-    # The server inherits the output handles, so point them at the log, not at pipes.
+    # The server inherits the output handles, so point them at a file, not at pipes. It must not
+    # be the -l file: on Windows the server could not open its own log while we hold it.
     try:
-        with paths.pg_log.open("ab") as log:
+        with _pg_ctl_log(paths).open("ab") as log:
             done = subprocess.run(
                 args,
                 stdin=subprocess.DEVNULL,
