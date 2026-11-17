@@ -11,6 +11,7 @@ from datetime import timedelta
 
 import pytest
 from alembic import command
+from alembic.script import ScriptDirectory
 from sqlalchemy import inspect, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DataError
@@ -140,7 +141,7 @@ def test_upgrade_downgrade_upgrade(pg_admin_url: str) -> None:
                 with engine.connect() as connection:
                     assert set(TABLES) <= set(inspect(connection).get_table_names())
                     head = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-                    assert head == "0018_branding_technician"
+                    assert head == ScriptDirectory.from_config(alembic_config(url)).get_current_head()
             finally:
                 engine.dispose()
         finally:

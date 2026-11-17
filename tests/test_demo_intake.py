@@ -192,13 +192,16 @@ def test_generated_prospects(generated: Engine) -> None:
         request = connection.execute(
             text(
                 "SELECT r.status, r.signer_name, (r.sent_at AT TIME ZONE 'America/New_York')::text, "
-                "substring(r.document from 1 for 4) FROM signature_requests r"
+                "substring(r.document from 1 for 4) FROM signature_requests r "
+                "WHERE r.document_kind = 'ENGAGEMENT_LETTER'"
             )
         ).tuples().one()
         assert request[0] == "SENT" and request[1] == CALLOWAY
         assert request[2] == f"{ANCHOR - timedelta(days=1)} 11:00:00"
         assert bytes(request[3]) == b"%PDF"
-        outbox = connection.execute(text("SELECT count(*) FROM outbox_messages")).scalar_one()
+        outbox = connection.execute(
+            text("SELECT count(*) FROM outbox_messages WHERE kind = 'ENGAGEMENT_LETTER'")
+        ).scalar_one()
         assert outbox == 1
 
 

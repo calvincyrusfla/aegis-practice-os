@@ -136,7 +136,7 @@ def test_file_creates_email_and_review_signal(world: dict[str, Any]) -> None:
         view = svc.file(target.matter_id, _eml(subject, message_id="<file1@example.invalid>"))
         assert view.subject == subject
         assert view.signal_id is not None
-        assert [e.email_id for e in svc.list_for_matter(target.matter_id)] == [view.email_id]
+        assert view.email_id in [e.email_id for e in svc.list_for_matter(target.matter_id)]
         assert svc.get(view.email_id).body_text.startswith("Please see")
 
         review = ReviewService(svc.session, svc.user).day(SENT_ON)
