@@ -1,0 +1,135 @@
+name: Windows installer
+
+on:
+  workflow_dispatch:
+    inputs:
+      branding:
+        description: Branding file
+        required: false
+        default: installer/branding/aegis-demo.json
+  push:
+    branches: [main]
+    paths:
+      - "aegis/**"
+      - "migrations/**"
+      - "installer/**"
+      - "requirements*.txt"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+
+      - name: Build installer
+        shell: pwsh
+        run: pwsh installer/build.ps1 -Branding ${{ inputs.branding || 'installer/branding/aegis-demo.json' }}
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: dist/*.exe
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Smoke test frozen launcher
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = (Get-Location).Path
+
+          # Find the frozen one-folder launcher: a dist subfolder holding an exe.
+          $folder = Get-ChildItem -Path (Join-Path $root 'dist') -Directory -Recurse |
+            Where-Object { Get-ChildItem -Path $_.FullName -Filter *.exe -File -ErrorAction SilentlyContinue } |
+            Sort-Object { $_.FullName.Length } |
+            Select-Object -First 1
+          if (-not $folder) { throw 'No frozen launcher folder found under dist/' }
+          $exe = Get-ChildItem -Path $folder.FullName -Filter *.exe -File |
+            Where-Object { $_.Name -notmatch 'unins|setup' } |
+            Select-Object -First 1
+          if (-not $exe) { throw "No launcher exe in $($folder.FullName)" }
+          Write-Host "Launcher: $($exe.FullName)"
+
+          # Temp data dir: the launcher keeps its data under %LOCALAPPDATA%\<short_name>.
+          $tmp = Join-Path $env:RUNNER_TEMP 'aegis-smoke'
+          New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+          $env:LOCALAPPDATA = $tmp
+
+          $outLog = Join-Path $env:RUNNER_TEMP 'launcher-out.log'
+          $errLog = Join-Path $env:RUNNER_TEMP 'launcher-err.log'
+          $proc = Start-Process -FilePath $exe.FullName -ArgumentList '--no-browser' `
+            -WorkingDirectory $folder.FullName -PassThru -WindowStyle Hidden `
+            -RedirectStandardOutput $outLog -RedirectStandardError $errLog
+
+          $ok = $false
+          $deadline = (Get-Date).AddSeconds(120)
+          try {
+            while ((Get-Date) -lt $deadline -and -not $ok) {
+              if ($proc.HasExited) { Write-Host "Launcher exited early with code $($proc.ExitCode)"; break }
+
+              # Candidate ports from config.json and launcher logs.
+              $ports = New-Object System.Collections.Generic.HashSet[int]
+              Get-ChildItem -Path $tmp -Recurse -Filter config.json -ErrorAction SilentlyContinue | ForEach-Object {
+                try {
+                  $cfg = Get-Content $_.FullName -Raw | ConvertFrom-Json
+                  foreach ($p in $cfg.PSObject.Properties) {
+                    if ($p.Name -match 'port' -and "$($p.Value)" -match '^\d+$') { [void]$ports.Add([int]$p.Value) }
+                  }
+                } catch { }
+              }
+              $logs = @($outLog, $errLog) +
+                (Get-ChildItem -Path $tmp -Recurse -Include *.log -File -ErrorAction SilentlyContinue | ForEach-Object FullName)
+              foreach ($l in $logs) {
+                if (Test-Path $l) {
+                  $text = Get-Content $l -Raw -ErrorAction SilentlyContinue
+                  if ($text) {
+                    foreach ($m in [regex]::Matches($text, '127\.0\.0\.1:(\d+)')) { [void]$ports.Add([int]$m.Groups[1].Value) }
+                  }
+                }
+              }
+
+              foreach ($port in $ports) {
+                try {
+                  $r = Invoke-RestMethod -Uri "http://127.0.0.1:$port/health" -TimeoutSec 3
+                  if ($r.status -eq 'ok') { Write-Host "Health ok on port $port"; $ok = $true; break }
+                } catch { }
+              }
+              if (-not $ok) { Start-Sleep -Seconds 3 }
+            }
+          } finally {
+            if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
+            # Stop any postgres the launcher left behind.
+            Get-Process -Name postgres -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          }
+
+          if (-not $ok) {
+            foreach ($l in @($outLog, $errLog)) {
+              if (Test-Path $l) { Write-Host "--- $l ---"; Get-Content $l -Tail 80 }
+            }
+            Get-ChildItem -Path $tmp -Recurse -Include *.log -File -ErrorAction SilentlyContinue | ForEach-Object {
+              Write-Host "--- $($_.FullName) ---"; Get-Content $_.FullName -Tail 80
+            }
+            throw 'Smoke test failed: /health never returned status ok within 120 seconds'
+          }
