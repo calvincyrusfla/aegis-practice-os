@@ -1,5 +1,6 @@
 // Settings: a row of tabs, each lazy-loading its panel module (Import from Timeslips, Outbox,
-// Client portal, in ../settings/); more tabs are added to TABS.
+// Client portal, Support access, in ../settings/); more tabs are added to TABS. A tab with visible(me)
+// is shown only to users it returns true for.
 
 import { ensureStylesheet, h } from '../ui.js';
 
@@ -22,7 +23,27 @@ const TABS = [
     load: () => import('../settings/portal-panel.js'),
     entry: 'renderPortalPanel',
   },
+  {
+    id: 'support',
+    label: 'Support access',
+    load: () => import('../settings/support-panel.js'),
+    entry: 'renderSupportPanel',
+    visible: (me) => hasRole(me, 'MANAGING_PARTNER') || hasPermission(me, 'view_audit_log'),
+  },
 ];
+
+function hasRole(me, role) {
+  return Array.isArray(me?.role_keys) && me.role_keys.includes(role);
+}
+
+function hasPermission(me, permission) {
+  return Array.isArray(me?.permissions) && me.permissions.includes(permission);
+}
+
+/** The tabs this user may see (a tab without visible() is shown to everyone). */
+export function visibleTabs(me) {
+  return TABS.filter((tab) => typeof tab.visible !== 'function' || tab.visible(me));
+}
 
 let cleanup = null;
 
@@ -41,9 +62,9 @@ function setHash(hash) {
   window.history.replaceState(null, '', hash);
 }
 
-function tabFromHash() {
+function tabFromHash(tabs) {
   const part = window.location.hash.replace(/^#\/?/, '').split(/[?]/)[0].split('/')[1] ?? '';
-  return TABS.find((tab) => tab.id === part) ?? TABS[0];
+  return tabs.find((tab) => tab.id === part) ?? tabs[0];
 }
 
 export async function render(container, ctx) {
@@ -67,9 +88,10 @@ export async function render(container, ctx) {
     stopPanel();
   };
 
-  let current = tabFromHash();
+  const tabs = visibleTabs(ctx?.me);
+  let current = tabFromHash(tabs);
   const buttons = new Map();
-  for (const tab of TABS) {
+  for (const tab of tabs) {
     buttons.set(
       tab.id,
       h(
@@ -86,12 +108,16 @@ export async function render(container, ctx) {
       ),
     );
   }
-  const tablist = h('div', { class: 'settings__tabs', role: 'tablist', 'aria-label': 'Settings' }, ...buttons.values());
+  const tablist = h(
+    'div',
+    { class: 'settings__tabs', role: 'tablist', 'aria-label': 'Settings' },
+    ...buttons.values(),
+  );
   tablist.addEventListener('keydown', (event) => {
     if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
-    const index = TABS.indexOf(current);
+    const index = tabs.indexOf(current);
     const step = event.key === 'ArrowRight' ? 1 : -1;
-    const next = TABS[(index + step + TABS.length) % TABS.length];
+    const next = tabs[(index + step + tabs.length) % tabs.length];
     event.preventDefault();
     choose(next);
     buttons.get(next.id).focus();
@@ -100,7 +126,7 @@ export async function render(container, ctx) {
   container.replaceChildren(h('div', { class: 'settings' }, h('h1', {}, 'Settings'), tablist, body));
 
   function setTabs() {
-    for (const tab of TABS) {
+    for (const tab of tabs) {
       const button = buttons.get(tab.id);
       const on = tab === current;
       button.setAttribute('aria-selected', String(on));
@@ -138,14 +164,18 @@ export async function render(container, ctx) {
     pane.replaceChildren();
     try {
       const result = await module[tab.entry](pane, ctx);
-      const stop = typeof result === 'function' ? result : result && typeof result.unmount === 'function' ? () => result.unmount() : null;
+      let stop = null;
+      if (typeof result === 'function') stop = result;
+      else if (result && typeof result.unmount === 'function') stop = () => result.unmount();
       if (!alive || token !== loadNo) {
         if (stop) stop();
         return;
       }
       panelCleanup = stop;
     } catch (error) {
-      if (alive && token === loadNo) pane.replaceChildren(h('p', { class: 'error', role: 'alert' }, messageOf(error)));
+      if (alive && token === loadNo) {
+        pane.replaceChildren(h('p', { class: 'error', role: 'alert' }, messageOf(error)));
+      }
     }
   }
 
