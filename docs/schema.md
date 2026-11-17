@@ -732,6 +732,90 @@ Insert-only (`SYNC_LOG_IMMUTABLE` on update or delete). Columns: `log_id`, `firm
 (`CREATE`, `UPDATE`, `DELETE`), `summary` (TEXT, required), `provider` (default `SIMULATED`)
 and `logged_at` (default now).
 
+## Portal, payments, email filing and settlements (migration 0016)
+
+Migration `0016_portal_settlements` adds seven firm-scoped tables with row-level security and
+the audit trigger, and one column on `trust_disbursement_requests`. Guard errors use
+`ERRCODE = 'P0001'` and the message `CODE: sentence`. Models are in `aegis/models/portal.py`.
+
+### portal_accounts
+
+`account_id`, `firm_id`, `client_id` (references `clients`), `contact_id` (references
+`client_contacts`, unique: one account per contact), `email` (CITEXT), `display_name`, `status`
+(`INVITED`, `ACTIVE`, `DISABLED`; default `INVITED`), `invite_token_hash` (CHAR(64), optional,
+unique), `invited_by` (references `users`), `invited_at`, `activated_at`, `last_sign_in_at`,
+`created_at`, `updated_at`. A check ties `activated_at` to the status: `INVITED` has none,
+`ACTIVE` has one, `DISABLED` may or may not (an invitation can be disabled before it is used).
+
+### portal_activity
+
+Insert-only (`PORTAL_ACTIVITY_IMMUTABLE` on update or delete; `aegis_app` has SELECT and INSERT
+only). Columns: `activity_id`, `firm_id`, `account_id` (references `portal_accounts`), `client_id`,
+`kind` (`SIGN_IN`, `VIEW_INVOICE`, `DOWNLOAD_INVOICE`, `VIEW_TRUST_STATEMENT`, `START_PAYMENT`),
+`object_id` (UUID, optional: the invoice or matter viewed) and `occurred_at` (default now).
+
+### checkout_payments and checkout_payment_invoices
+
+`checkout_payments`: `checkout_id`, `firm_id`, `client_id`, `account_id` (optional, references
+`portal_accounts`), `method` (`CARD`, `ACH`), `amount` (more than 0), `fee_amount` (default 0, at
+least 0; borne by the firm), `status` (`PENDING`, `SETTLED`, `FAILED`, `RETURNED`; default
+`PENDING`), `payment_id` (optional, unique, references `payments`), `failure_reason`, `decided_by`
+(optional, references `users`), `decided_at`, `started_at`, `created_at`, `updated_at`. Checks:
+`payment_id` is set exactly when the status is `SETTLED` or `RETURNED`; `failure_reason` is set
+exactly when it is `FAILED`.
+
+The trigger `aegis_checkout_guard()` allows `PENDING` to `SETTLED` or `FAILED` and `SETTLED` to
+`RETURNED` only (`CHECKOUT_STATUS`).
+
+`checkout_payment_invoices` is insert-only: primary key `(checkout_id, invoice_id)`, `firm_id`
+and `amount` (more than 0), the part of the payment applied to that invoice.
+
+### filed_emails
+
+Insert-only by privilege. Columns: `email_id`, `firm_id`, `matter_id`, `filed_by`, `message_id`
+(VARCHAR(300)), `from_address`, `from_name` (optional), `to_addresses` and `cc_addresses`
+(TEXT[], default empty), `subject`, `sent_at`, `body_text`, `attachments` (JSONB list of
+`name`, `size`, `content_type`; default `[]`), `word_count` (at least 0), `signal_id` (optional,
+references `activity_signals`) and `filed_at`. Unique on `(firm_id, matter_id, message_id)`, so
+the same message is filed once per matter (the duplicate surfaces as a unique violation).
+
+### settlement_statements and settlement_lines
+
+`settlement_statements`: `statement_id`, `firm_id`, `matter_id`, `status` (`DRAFT`, `SENT`,
+`SIGNED`, `VOID`; default `DRAFT`), `gross_amount` (more than 0), `fee_basis` (`PERCENT`,
+`FIXED`), `fee_percent` (NUMERIC(7,4), set exactly when `PERCENT`, between 0 and 100),
+`fee_amount` and `client_net` (at least 0), `deposit_entry_id` (optional, references
+`trust_ledger_entries`), `signature_request_id` (optional, references `signature_requests`;
+required once `SENT` or `SIGNED`), `prepared_by`, `sent_at`, `signed_at` (set exactly when
+`SIGNED`), `void_reason`, `created_at`, `updated_at`.
+
+`settlement_lines`: `line_id`, `firm_id`, `statement_id`, `kind` (`FEE`, `COST`, `LIEN`,
+`OTHER_PAYEE`, `CLIENT_NET`), `payee`, `description` (default empty), `amount` (at least 0),
+`sort_order` (default 0), `created_at`, `updated_at`. `aegis_app` may also delete lines.
+
+| Case | Error code |
+|------|------------|
+| Insert of a statement that is not `DRAFT` | `STATEMENT_STATUS` |
+| A status move other than `DRAFT` to `SENT`, `SENT` to `SIGNED`, `DRAFT` or `SENT` to `VOID` | `STATEMENT_STATUS` |
+| Insert, update or delete of a line when its statement is not `DRAFT` | `STATEMENT_LOCKED` |
+| Change of the amounts or matter of a statement that has left `DRAFT` | `STATEMENT_LOCKED` |
+| `DRAFT` to `SENT` without exactly one `FEE` line equal to `fee_amount`, exactly one `CLIENT_NET` line equal to `client_net`, and lines adding up to `gross_amount` | `STATEMENT_UNBALANCED` |
+
+Moving a draft to `VOID` does not need balanced lines.
+
+### trust_disbursement_requests.settlement_line_id
+
+Optional column referencing `settlement_lines`. The trigger `aegis_settlement_payout_guard()` runs
+on insert and when `status`, `amount`, `matter_id` or `settlement_line_id` changes. It does
+nothing for a request without a line, or whose status is not `PENDING` or `APPROVED`. Otherwise:
+
+| Case | Error code |
+|------|------------|
+| The line's statement is not `SIGNED`, or is on another matter | `SETTLEMENT_NOT_SIGNED` |
+| The other `PENDING` and `APPROVED` requests for the line plus this one exceed the line amount | `SETTLEMENT_LINE_EXCEEDED` |
+
+The guard locks the line row, so concurrent requests cannot both fit under the limit.
+
 ## Row-level security
 
 Every table except `firms` has `firm_id`, and row-level security is on for all of them. The

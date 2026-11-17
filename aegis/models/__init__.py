@@ -38,6 +38,15 @@ from aegis.models.matters import EthicalWall, Matter, MatterParty, MatterTeamMem
 from aegis.models.migration import TimeslipsImport, TimeslipsImportFile
 from aegis.models.parties import Client, ClientContact, Party
 from aegis.models.platform import AccountingPeriod, AuditLog, Firm, Role, User, UserRole
+from aegis.models.portal import (
+    CheckoutPayment,
+    CheckoutPaymentInvoice,
+    FiledEmail,
+    PortalAccount,
+    PortalActivity,
+    SettlementLine,
+    SettlementStatement,
+)
 from aegis.models.time import ActivitySignal, TimeEntry, Timer
 from aegis.models.trust import BankAccount, MatterTrustBalance, TrustLedgerEntry
 from aegis.models.trust_ops import TrustDepositClearance, TrustDisbursementRequest, TrustHoldPeriod
@@ -58,6 +67,8 @@ __all__ = [
     "BillRun",
     "CalendarEvent",
     "CalendarSyncLog",
+    "CheckoutPayment",
+    "CheckoutPaymentInvoice",
     "Client",
     "ClientBillingSettings",
     "ClientContact",
@@ -68,6 +79,7 @@ __all__ = [
     "DeadlineVerification",
     "EthicalWall",
     "Expense",
+    "FiledEmail",
     "Firm",
     "GuidelineSetRow",
     "Invoice",
@@ -88,12 +100,16 @@ __all__ = [
     "Party",
     "Payment",
     "PaymentApplication",
+    "PortalAccount",
+    "PortalActivity",
     "Prebill",
     "PrebillLine",
     "Prospect",
     "ProspectParty",
     "RateRuleRow",
     "Role",
+    "SettlementLine",
+    "SettlementStatement",
     "SignatureRequest",
     "TimeEntry",
     "Timer",
