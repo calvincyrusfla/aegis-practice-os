@@ -268,9 +268,9 @@ for 60% of them (first 60% by invoice number), the rest open.
 | Unreleased time, today | A | Every timekeeper: 1–3 draft entries, 30–150 minutes in total. |
 | Time Review suggestions | A | Every timekeeper: 3 suggestions (2 from simulated calendar events dated A, 1 from a filed email dated A). Eleanor Vance: 6. None accepted yet. |
 | Deadline due today | A | Civil litigation: "Response to motion to compel due", assigned to Daniel Okafor, open. |
-| Deadline in 3 days | A+3 | Employment: "Expert witness disclosure due", assigned to Priya Raman, open. |
-| Deadline in 6 days | A+6 | Insurance defense: "Answer to amended complaint due", assigned to Samuel Brandt, open. |
-| Other upcoming deadlines | A+7 to A+120 | 25 deadlines spread across open litigation, employment and insurance matters. |
+| Deadline in 3 days | First court day on or after A+3 | Employment: "Expert witness disclosure due", assigned to Priya Raman, open. |
+| Deadline in 6 days | First court day on or after A+6 | Insurance defense: "Answer to amended complaint due", assigned to Samuel Brandt, open. |
+| Other upcoming deadlines | Court days, A+7 to A+120 | 25 deadlines spread across open litigation, employment and insurance matters. |
 | Past deadlines | H to A−1 | 120 deadlines, all marked complete on or before their due date. |
 | Trial date (showcase S7) | First Monday on or after A+45 | Civil litigation matter; its dependent deadlines are computed from the trial date by the Sample rules (demo), which roll weekend dates to the next work day. |
 
@@ -300,13 +300,17 @@ for 60% of them (first 60% by invoice number), the rest open.
 - **Counts:** 3 fixed deadlines, 25 other open ones (A+7 to A+120), 120 past ones (H to A−1) and
   the 7 trial deadlines of S7, which come on top of those. All use matters that are open
   litigation matters (civil, employment, insurance) opened at least 45 days before A.
+- **Court days:** the Sample rules (demo) court days are all days except weekends and the sample
+  court holidays. Only the deadline due on A may fall on a non-court day; every other deadline
+  (including all past and other upcoming ones) falls on a court day.
 - **Fixed three:** "Response to motion to compel due" (due A, Daniel Okafor, civil), "Expert witness
-  disclosure due" (A+3, Priya Raman, employment, manual, unverified) and "Answer to amended
-  complaint due" (A+6, Samuel Brandt, insurance, on a matter that does not wall him off). The
-  first and the third are `RULE` deadlines when a trigger event (`MOTION_SERVED`, subject
-  "motion to compel", or `AMENDED_COMPLAINT_SERVED`, both in Bayview County Circuit Court) can
-  produce exactly that date with the Sample rules (demo); the generator searches for the event
-  date. When none can (a weekend or holiday anchor) the deadline is `MANUAL` with the same title.
+  disclosure due" (first court day on or after A+3, Priya Raman, employment, manual, unverified)
+  and "Answer to amended complaint due" (first court day on or after A+6, Samuel Brandt, insurance,
+  on a matter that does not wall him off). The first and the third are `RULE` deadlines when a
+  trigger event (`MOTION_SERVED`, subject "motion to compel", or `AMENDED_COMPLAINT_SERVED`, both
+  in Bayview County Circuit Court) can produce exactly that date with the Sample rules (demo); the
+  generator searches for the event date. The third can always be produced this way; the first
+  is `MANUAL` with the same title when A is not a court day.
 - **Others:** about a third are `RULE` (complaint, discovery or motion served) with their own
   trigger event and a date computed by the calculator; the rest are `MANUAL` with litigation
   titles. Past ones are all `COMPLETE`, completed on or before the due date by 17:00 firm time, and

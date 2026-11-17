@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from aegis.deadlines.calc import add_court_days, compute_deadlines, is_court_day
+from aegis.deadlines.calc import add_court_days, compute_deadlines, is_court_day, next_court_day
 from aegis.deadlines.rules import CIRCUIT, TRIAL_DATE
 from aegis.demo.clients import ClientsData, build_clients
 from aegis.demo.dates import FIRM_TIMEZONE, DemoCalendar, local_instant
@@ -64,27 +64,36 @@ def test_section_7_3_deadlines(anchor: date) -> None:
     wall_users = {(w["matter_id"], w["user_id"]) for w in clients.ethical_walls}
     area = {m["matter_id"]: m["practice_area"] for m in clients.matters}
     expected = (
-        (0, "Response to motion to compel due", "General civil litigation", "Daniel Okafor"),
-        (3, "Expert witness disclosure due", "Employment", "Priya Raman"),
-        (6, "Answer to amended complaint due", "Insurance defense", "Samuel Brandt"),
+        (anchor, "Response to motion to compel due", "General civil litigation", "Daniel Okafor"),
+        (
+            next_court_day(anchor + timedelta(days=3)),
+            "Expert witness disclosure due",
+            "Employment",
+            "Priya Raman",
+        ),
+        (
+            next_court_day(anchor + timedelta(days=6)),
+            "Answer to amended complaint due",
+            "Insurance defense",
+            "Samuel Brandt",
+        ),
     )
-    for offset, title, practice_area, person in expected:
-        (row,) = _due(data, anchor + timedelta(days=offset))
-        assert row["title"] == title
+    fixed: list[Row] = []
+    for day, title, practice_area, person in expected:
+        (row,) = [d for d in _due(data, day) if d["title"] == title]
+        fixed.append(row)
         assert row["status"] == "OPEN"
         assert row["assigned_to"] == ids[person]
         assert area[row["matter_id"]] == practice_area
         assert (row["matter_id"], row["assigned_to"]) not in wall_users
-    motion, expert, amended = (
-        _due(data, anchor + timedelta(days=offset))[0] for offset in (0, 3, 6)
-    )
+    motion, expert, amended = fixed
     assert (motion["source"] == "RULE") == is_court_day(anchor)
     assert expert["source"] == "MANUAL"
-    assert (amended["source"] == "RULE") == is_court_day(anchor + timedelta(days=6))
+    assert amended["source"] == "RULE"
     assert expert["verification_status"] == "UNVERIFIED"
 
     _, s7 = _s7(data)
-    s7_ids = {d["deadline_id"] for d in s7}
+    s7_ids = {d["deadline_id"] for d in s7} | {d["deadline_id"] for d in fixed}
     others = [d for d in data.deadlines if d["deadline_id"] not in s7_ids]
     upcoming = [d for d in others if d["status"] == "OPEN" and d["due_date"] >= anchor + timedelta(days=7)]
     assert len(upcoming) == 25
@@ -102,6 +111,13 @@ def test_section_7_3_deadlines(anchor: date) -> None:
     assert 30 <= sum(d["source"] == "RULE" for d in past) <= 50
     assert len(data.deadlines) == 3 + 25 + 7 + 120
     assert min(d["due_date"] for d in past) >= DemoCalendar(anchor).H
+
+
+@pytest.mark.parametrize("anchor", [*ANCHORS, date(2026, 11, 20)])
+def test_only_the_deadline_due_today_may_fall_on_a_non_court_day(anchor: date) -> None:
+    _, _, _, data = built(anchor)
+    off = [d for d in data.deadlines if not is_court_day(d["due_date"])]
+    assert all(d["due_date"] == anchor for d in off)
 
 
 @pytest.mark.parametrize("anchor", ANCHORS)
