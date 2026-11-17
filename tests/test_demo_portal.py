@@ -66,6 +66,27 @@ def test_build_is_deterministic() -> None:
     assert len(ids) == len(set(ids))
 
 
+@pytest.mark.parametrize("seed", [2026, 7, 99])
+@pytest.mark.parametrize(
+    "anchor", [date(2026, 11, 13), date(2026, 11, 30), date(2026, 12, 1), date(2027, 1, 4)]
+)
+def test_build_works_for_other_seeds_and_anchors(seed: int, anchor: date) -> None:
+    calendar = DemoCalendar(anchor)
+    people = build_people(seed, calendar)
+    clients = build_clients(seed, calendar, people)
+    time_data = build_time(seed, calendar, people, clients)
+    setup = build_billing_setup(seed, calendar, people, clients)
+    history = build_billing_history(seed, calendar, people, clients, time_data, setup)
+    trust = build_trust_history(seed, calendar, people, clients, setup, history)
+    data = build_portal_history(seed, calendar, people, clients, time_data, history, trust)
+    matters = {m["matter_id"]: m for m in clients.matters}
+    assert data.filed_emails
+    for email in data.filed_emails:
+        matter = matters[email["matter_id"]]
+        day = email["sent_at"].astimezone(ZONE).date()
+        assert matter["opened_date"] < day or email["signal_id"] is not None
+
+
 @pytest.mark.parametrize("anchor", ANCHORS)
 def test_s9_exact(anchor: date) -> None:
     calendar = inputs(anchor)[0]

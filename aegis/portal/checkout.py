@@ -235,9 +235,10 @@ def start_checkout(
 class CheckoutDesk:
     """Settle, fail and return checkouts. Needs ``record_payments``."""
 
-    def __init__(self, session: Session, user: SessionUser) -> None:
+    def __init__(self, session: Session, user: SessionUser, *, today: date | None = None) -> None:
         self.session = session
         self.user = user
+        self._fixed_today = today
 
     def _need(self, action: str) -> None:
         if Permission.record_payments not in self.user.permissions:
@@ -259,6 +260,8 @@ class CheckoutDesk:
         return checkout
 
     def _today(self) -> date:
+        if self._fixed_today is not None:
+            return self._fixed_today
         zone = self.session.execute(
             select(Firm.timezone).where(Firm.firm_id == self.user.firm_id)
         ).scalar_one_or_none()

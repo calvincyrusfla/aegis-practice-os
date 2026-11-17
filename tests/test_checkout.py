@@ -155,7 +155,7 @@ def _desk(world: dict[str, Any], name: str = "Hannah Kerr") -> Iterator[tuple[Ch
     with firm_session(world["engine"], world["firm_id"], user_id) as session:
         user = load_session_user(session, user_id, world["firm_id"], True)
         assert user is not None
-        yield CheckoutDesk(session, user), ARService(session, user)
+        yield CheckoutDesk(session, user, today=date(2026, 11, 20)), ARService(session, user)
 
 
 def _code(call: Callable[[], object]) -> str:
@@ -175,8 +175,8 @@ def _balances(ar: ARService, client: UUID) -> dict[UUID, Decimal]:
 
 def test_start_with_one_and_two_invoices(world: dict[str, Any]) -> None:
     client = _new_client(world)
-    a = _invoice(world, client, "2026-12-01", "300.00")
-    b = _invoice(world, client, "2026-12-02", "200.00")
+    a = _invoice(world, client, "2026-11-13", "300.00")
+    b = _invoice(world, client, "2026-11-13", "200.00")
 
     with _portal(world) as session:
         one = start_checkout(session, client, None, "card", {a: _d("100.00")})
@@ -200,7 +200,7 @@ def test_start_with_one_and_two_invoices(world: dict[str, Any]) -> None:
 
 def test_start_with_a_portal_account_logs_activity(world: dict[str, Any]) -> None:
     client = _new_client(world)
-    invoice = _invoice(world, client, "2026-12-01", "100.00")
+    invoice = _invoice(world, client, "2026-11-13", "100.00")
     with world["engine"].begin() as conn:
         conn.execute(text("SELECT set_config('app.reason', 'Checkout test setup', true)"))
         contact = conn.execute(
@@ -230,8 +230,8 @@ def test_start_with_a_portal_account_logs_activity(world: dict[str, Any]) -> Non
 def test_start_rejects_bad_amounts_and_invoices(world: dict[str, Any]) -> None:
     client = _new_client(world)
     other = _new_client(world)
-    a = _invoice(world, client, "2026-12-01", "300.00")
-    foreign = _invoice(world, other, "2026-12-01", "50.00")
+    a = _invoice(world, client, "2026-11-13", "300.00")
+    foreign = _invoice(world, other, "2026-11-13", "50.00")
 
     with _portal(world) as session:
         assert _code(lambda: start_checkout(session, client, None, "CARD", {a: _d("300.01")})) == (
@@ -251,8 +251,8 @@ def test_start_rejects_bad_amounts_and_invoices(world: dict[str, Any]) -> None:
 
 def test_settle_posts_the_payment(world: dict[str, Any]) -> None:
     client = _new_client(world)
-    a = _invoice(world, client, "2026-12-01", "300.00")
-    b = _invoice(world, client, "2026-12-02", "200.00")
+    a = _invoice(world, client, "2026-11-13", "300.00")
+    b = _invoice(world, client, "2026-11-13", "200.00")
     checkout = _start(world, client, "CARD", {a: _d("300.00"), b: _d("50.00")})
 
     with _desk(world) as (desk, ar):
@@ -276,7 +276,7 @@ def test_settle_posts_the_payment(world: dict[str, Any]) -> None:
 
 def test_fail_posts_nothing(world: dict[str, Any]) -> None:
     client = _new_client(world)
-    a = _invoice(world, client, "2026-12-01", "300.00")
+    a = _invoice(world, client, "2026-11-13", "300.00")
     checkout = _start(world, client, "ACH", {a: _d("300.00")})
 
     with _desk(world) as (desk, ar):
@@ -291,7 +291,7 @@ def test_fail_posts_nothing(world: dict[str, Any]) -> None:
 
 def test_return_after_settle_restores_balances(world: dict[str, Any]) -> None:
     client = _new_client(world)
-    a = _invoice(world, client, "2026-12-01", "300.00")
+    a = _invoice(world, client, "2026-11-13", "300.00")
     checkout = _start(world, client, "CARD", {a: _d("300.00")})
 
     with _desk(world) as (desk, ar):
@@ -306,7 +306,7 @@ def test_return_after_settle_restores_balances(world: dict[str, Any]) -> None:
 
 def test_permission_needed(world: dict[str, Any]) -> None:
     client = _new_client(world)
-    a = _invoice(world, client, "2026-12-01", "100.00")
+    a = _invoice(world, client, "2026-11-13", "100.00")
     checkout = _start(world, client, "CARD", {a: _d("100.00")})
 
     with _desk(world, "Daniel Okafor") as (desk, _ar):

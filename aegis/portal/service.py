@@ -374,7 +374,9 @@ class PortalAdmin:
                     select(CheckoutPayment.checkout_id, CheckoutPayment.amount).where(
                         CheckoutPayment.checkout_id.in_(checkout_ids)
                     )
-                ).tuples()
+                )
+                .tuples()
+                .all()
             )
         return [
             ActivityRow(
