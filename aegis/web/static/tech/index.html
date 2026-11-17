@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Technician panel</title>
+    <link rel="stylesheet" href="/css/tokens.css">
+    <link rel="stylesheet" href="/css/tech.css">
+    <script type="module" src="/js/tech/tech.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#tech-main">Skip to content</a>
+    <header class="tech-header" id="tech-header" hidden>
+      <div class="tech-header__inner">
+        <p class="tech-header__title">Technician panel</p>
+        <div class="tech-header__user">
+          <span id="header-user"></span>
+          <button type="button" id="sign-out" class="button">Sign out</button>
+        </div>
+      </div>
+      <nav class="tabs" id="tabs" aria-label="Technician sections"></nav>
+    </header>
+    <main class="tech" id="tech-main" tabindex="-1">
+      <p class="muted" id="loading" role="status">Loading…</p>
+    </main>
+    <noscript>This page needs JavaScript turned on.</noscript>
+  </body>
+</html>
