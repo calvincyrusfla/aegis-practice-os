@@ -16,6 +16,7 @@ datas = [
     (str(root / "aegis" / "web" / "static"), "aegis/web/static"),
     (str(root / "migrations"), "migrations"),
     (str(root / "alembic.ini"), "."),
+    (str(here / "branding" / "_bundle"), "branding"),
 ]
 datas += collect_data_files("reportlab")  # includes reportlab/fonts
 datas += collect_data_files("tzdata")

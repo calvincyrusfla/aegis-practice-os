@@ -64,6 +64,23 @@ open(sys.argv[1], "wb").write(out + b"".join(imgs))
     Invoke-Checked { python $tmp $icon }
 }
 
+# 1b. Branding bundle: the firm's JSON (and logo) travel inside the frozen app as branding/firm.json.
+$bundle = Join-Path $PSScriptRoot 'branding\_bundle'
+if (Test-Path $bundle) { Remove-Item -Recurse -Force $bundle }
+New-Item -ItemType Directory -Force -Path $bundle | Out-Null
+$firm = Get-Content -Raw -Encoding UTF8 $brandPath | ConvertFrom-Json
+if ($firm.PSObject.Properties['logo'] -and $firm.logo) {
+    $logoSrc = Join-Path $root $firm.logo
+    if (-not (Test-Path $logoSrc -PathType Leaf)) {
+        throw "Logo file not found: $logoSrc (the 'logo' field in $brandPath is relative to the repository root)."
+    }
+    $logoName = Split-Path $logoSrc -Leaf
+    Copy-Item -Path $logoSrc -Destination (Join-Path $bundle $logoName)
+    $firm.logo = $logoName
+}
+[IO.File]::WriteAllText((Join-Path $bundle 'firm.json'), ($firm | ConvertTo-Json -Depth 5),
+    (New-Object Text.UTF8Encoding($false)))
+
 # 2. Dependencies
 Invoke-Checked { python -m pip install -r requirements.txt pyinstaller==6.11.1 }
 

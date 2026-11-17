@@ -4,5 +4,18 @@
   "publisher": "Aegis Practice OS",
   "icon": "installer/aegis.ico",
   "edition": "demo",
-  "app_id": "6F1C2B7E-3A54-4D8B-9E21-5C0A7B9D4E10"
+  "app_id": "6F1C2B7E-3A54-4D8B-9E21-5C0A7B9D4E10",
+  "primary_color": "#0F1E36",
+  "accent_color": "#C8A464",
+  "portal_name": "Client Portal",
+  "email_sender_name": "Hale & Whitcombe LLP",
+  "hide_powered_by": false,
+  "letterhead": {
+    "firm_name": "Hale & Whitcombe LLP",
+    "address_lines": ["400 Harbor Street, Suite 1200", "Bayview, WM 99991"],
+    "phone": "(555) 555-0100",
+    "email": "office@halewhitcombe.example",
+    "website": "https://halewhitcombe.example"
+  },
+  "timezone": "America/New_York"
 }

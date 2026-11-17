@@ -203,3 +203,55 @@ def test_full_first_run_and_second_run(tmp_path: Path) -> None:
     finally:
         second.stop()
     assert not postgres.status(paths)
+
+
+_SETUP_ENV = ("AEGIS_SETUP_TOKEN", "AEGIS_BRANDING_FILE", DATA_DIR_ENV)
+
+
+def _clean_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in _SETUP_ENV:
+        monkeypatch.setenv(name, "")  # registers the restore, so values set by the code are undone
+        monkeypatch.delenv(name)
+
+
+def test_first_run_creates_setup_token_and_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _clean_env(monkeypatch)
+    paths = _paths(tmp_path)
+    paths.data_dir.mkdir(parents=True)
+    firm = tmp_path / "firm.json"
+    firm.write_text("{}", encoding="utf-8")
+    config: dict[str, Any] = {}
+
+    token = launcher.prepare_setup(paths, config, True, firm)
+
+    assert token and len(token) >= 40
+    assert config["setup_token"] == token
+    assert os.environ["AEGIS_SETUP_TOKEN"] == token
+    assert os.environ[DATA_DIR_ENV] == str(paths.data_dir)
+    assert os.environ["AEGIS_BRANDING_FILE"] == str(firm)
+    assert launcher.setup_url(1234, token) == f"http://127.0.0.1:1234/setup/#{token}"
+    assert launcher.setup_url(1234, None) == "http://127.0.0.1:1234/"
+
+
+def test_missing_branding_file_is_not_exported(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _clean_env(monkeypatch)
+    paths = _paths(tmp_path)
+    paths.data_dir.mkdir(parents=True)
+    launcher.prepare_setup(paths, {}, True, tmp_path / "absent.json")
+    assert "AEGIS_BRANDING_FILE" not in os.environ
+
+
+def test_later_run_keeps_token_until_setup_done(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _clean_env(monkeypatch)
+    paths = _paths(tmp_path)
+    paths.data_dir.mkdir(parents=True)
+    config: dict[str, Any] = {"setup_token": "abc"}
+
+    assert launcher.prepare_setup(paths, config, False) == "abc"
+    assert os.environ["AEGIS_SETUP_TOKEN"] == "abc"
+
+    (paths.data_dir / "setup_done").write_text("", encoding="utf-8")
+    assert launcher.prepare_setup(paths, config, False) is None
+    assert "setup_token" not in config
+    assert not (paths.data_dir / "setup_done").exists()
+    assert "AEGIS_SETUP_TOKEN" not in os.environ

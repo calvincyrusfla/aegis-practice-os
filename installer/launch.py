@@ -13,11 +13,19 @@ def _build_info() -> dict[str, str]:
     return info
 
 
+def _branding_file() -> Path | None:
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+    path = base / "branding" / "firm.json"
+    return path if path.is_file() else None
+
+
 def main() -> int:
     from aegis.desktop.launcher import run
 
     info = _build_info()
-    return int(run(short_name=info["short_name"], edition=info["edition"]) or 0)
+    return int(
+        run(short_name=info["short_name"], edition=info["edition"], branding_file=_branding_file()) or 0
+    )
 
 
 if __name__ == "__main__":

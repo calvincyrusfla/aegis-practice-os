@@ -15,10 +15,12 @@ import threading
 import time
 import webbrowser
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from aegis.desktop import postgres
 from aegis.desktop.paths import (
+    DATA_DIR_ENV,
     DEFAULT_SHORT_NAME,
     AppPaths,
     LauncherError,
@@ -31,6 +33,9 @@ DATABASE_NAME = "aegis"
 EDITIONS = ("demo", "live")
 LOCK_STALE_SECONDS = 120.0
 SERVER_START_TIMEOUT = 60.0
+SETUP_TOKEN_ENV = "AEGIS_SETUP_TOKEN"
+BRANDING_FILE_ENV = "AEGIS_BRANDING_FILE"
+SETUP_DONE_FILE = "setup_done"
 
 
 def settings_edition(edition: str) -> str:
@@ -108,12 +113,18 @@ class DesktopApp:
     port: int
     pg_port: int
     first_run: bool
+    setup_token: str | None = field(default=None, repr=False)
     _server: Any = field(default=None, repr=False)
     _thread: threading.Thread | None = field(default=None, repr=False)
 
     @property
     def url(self) -> str:
         return f"http://{postgres.HOST}:{self.port}/"
+
+    @property
+    def open_url(self) -> str:
+        """Where the browser goes: the setup page while setup is not complete, else the app."""
+        return setup_url(self.port, self.setup_token)
 
     def wait(self) -> None:
         """Block until the server stops (or Ctrl+C raises KeyboardInterrupt)."""
@@ -133,6 +144,42 @@ class DesktopApp:
             postgres.stop(self.paths, "fast")
 
 
+def setup_url(port: int, token: str | None) -> str:
+    base = f"http://{postgres.HOST}:{port}/"
+    return f"{base}setup/#{token}" if token else base
+
+
+def prepare_setup(
+    paths: AppPaths, config: dict[str, Any], first_run: bool, branding_file: Path | str | None = None
+) -> str | None:
+    """Manage the one-time setup token and the environment the setup routes read.
+
+    Changes ``config`` in place (the caller writes it). Returns the token while setup is not
+    complete, otherwise None. Sets the environment variables before the web server starts.
+    """
+    done_file = paths.data_dir / SETUP_DONE_FILE
+    if first_run:
+        done_file.unlink(missing_ok=True)  # a marker left by an earlier install does not count
+        if not config.get("setup_token"):
+            config["setup_token"] = secrets.token_urlsafe(32)
+    elif done_file.exists():
+        config.pop("setup_token", None)
+        done_file.unlink(missing_ok=True)
+    token = config.get("setup_token")
+    token = token if isinstance(token, str) and token else None
+
+    os.environ[DATA_DIR_ENV] = str(paths.data_dir)
+    if token:
+        os.environ[SETUP_TOKEN_ENV] = token
+    else:
+        os.environ.pop(SETUP_TOKEN_ENV, None)
+    if branding_file is not None and Path(branding_file).is_file():
+        os.environ[BRANDING_FILE_ENV] = str(branding_file)
+    else:
+        os.environ.pop(BRANDING_FILE_ENV, None)
+    return token
+
+
 def _first_run_setup(paths: AppPaths, edition: str, app_name: str) -> dict[str, Any]:
     if paths.pgdata.exists():
         shutil.rmtree(paths.pgdata)  # left over from a setup that did not finish
@@ -149,7 +196,12 @@ def _first_run_setup(paths: AppPaths, edition: str, app_name: str) -> dict[str, 
     return config
 
 
-def start_services(paths: AppPaths, edition: str, app_name: str | None = None) -> DesktopApp:
+def start_services(
+    paths: AppPaths,
+    edition: str,
+    app_name: str | None = None,
+    branding_file: Path | str | None = None,
+) -> DesktopApp:
     """Do first-run setup if needed, start PostgreSQL, migrate, and start the web server."""
     from aegis.config import Settings
     from aegis.db import upgrade_head
@@ -188,10 +240,13 @@ def start_services(paths: AppPaths, edition: str, app_name: str | None = None) -
             reset(settings)
         if first_run:
             config["initialized"] = True
+        token = prepare_setup(paths, config, first_run, branding_file)
         config["port"] = app_port
         write_config(paths, config)
 
-        app = DesktopApp(paths=paths, port=app_port, pg_port=pg_port, first_run=first_run)
+        app = DesktopApp(
+            paths=paths, port=app_port, pg_port=pg_port, first_run=first_run, setup_token=token
+        )
         _start_server(app, settings)
     except BaseException:
         postgres.stop(paths, "fast")
@@ -222,20 +277,33 @@ def _start_server(app: DesktopApp, settings: Any) -> None:
     app._thread = thread
 
 
-def run(short_name: str = DEFAULT_SHORT_NAME, edition: str = "demo", open_browser: bool = True) -> int:
+def run(
+    short_name: str = DEFAULT_SHORT_NAME,
+    edition: str = "demo",
+    open_browser: bool = True,
+    branding_file: Path | str | None = None,
+) -> int:
     """Run the desktop app until Ctrl+C or the server stops. Returns the exit code."""
     paths = build_paths(short_name)
     existing = acquire_lock(paths)
     if existing is not None:
         if open_browser:
-            webbrowser.open(f"http://{postgres.HOST}:{existing}/")
+            held_token = None
+            if not (paths.data_dir / SETUP_DONE_FILE).exists():
+                try:
+                    held_token = read_config(paths).get("setup_token")
+                except LauncherError:
+                    held_token = None
+            webbrowser.open(setup_url(existing, held_token if isinstance(held_token, str) else None))
         return 0
     app: DesktopApp | None = None
     try:
-        app = start_services(paths, edition, short_name)
+        app = start_services(paths, edition, short_name, branding_file)
         update_lock(paths, app.port)
+        if app.setup_token:
+            print(f"Setup: {app.open_url}", flush=True)
         if open_browser:
-            webbrowser.open(app.url)
+            webbrowser.open(app.open_url)
         try:
             app.wait()
         except KeyboardInterrupt:
