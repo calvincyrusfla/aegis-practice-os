@@ -890,6 +890,22 @@ sign-in with an unknown username), `session_id` (optional, references `support_s
 `SUPPORT_APPROVED`, `SUPPORT_DENIED`, `SUPPORT_ENDED`, `SUPPORT_EXPIRED`, `DATA_VIEW`), `detail`
 (TEXT, required), `path` (TEXT, optional) and `occurred_at` (default now).
 
+## Support viewer (migration 0019)
+
+Migration `0019_support_viewer` adds two columns to `users`: `is_support` (BOOLEAN, required,
+default false) and `support_technician_id` (UUID, optional, unique, references
+`technician_accounts`). The check `users_is_support_check` requires
+`is_support = (support_technician_id IS NOT NULL)`.
+
+A support user is the stand-in for one technician during an approved support session: created
+once, named `Support: <technician display name>`, email `<username>@support.invalid`, `ACTIVE`,
+not a timekeeper and without roles. It is left out of the demo sign-in options and of lists
+people choose from. While the session is approved and unexpired, a request that carries only the
+technician cookie acts as this user with read-only permissions (`view_all_matters`,
+`view_all_time`, `view_firm_financials`, `view_trust`, `run_reports`); anything but GET or HEAD
+is refused with `403 SUPPORT_READ_ONLY`, and each GET under `/api/` writes a `DATA_VIEW` row in
+`technician_activity` (at most one per path per minute).
+
 ## Row-level security
 
 Every table except `firms` has `firm_id`, and row-level security is on for all of them. The
