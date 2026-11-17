@@ -1,0 +1,27 @@
+/* Pay-online dialog and simulated checkout page (client portal). */
+
+.checkout { max-width: 40rem; margin: 0 auto; padding: 1rem; }
+.checkout__table { width: 100%; border-collapse: collapse; margin: 0.75rem 0; }
+.checkout__table th,
+.checkout__table td { text-align: left; padding: 0.4rem 0.5rem; border-bottom: 1px solid var(--color-line); }
+.checkout__amount { width: 7rem; }
+.checkout__methods { border: 1px solid var(--color-line); border-radius: 6px; margin: 0.75rem 0; }
+.checkout__method { display: inline-block; margin-right: 1.25rem; }
+.checkout__sum { font-size: 1.1rem; }
+.checkout__error { color: var(--crimson); min-height: 1.2em; }
+.checkout__status { font-weight: 600; }
+.checkout__status--settled { color: var(--sage); }
+.checkout__status--failed,
+.checkout__status--returned { color: var(--crimson); }
+.checkout__facts { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; }
+.checkout__facts dt { color: var(--color-ink-secondary); }
+.checkout__facts dd { margin: 0; }
+.checkout__presenter { margin-top: 1rem; padding: 0.75rem; background: var(--color-well); border-radius: 6px; }
+.checkout__actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.checkout__sr {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+}
+.checkout__dialog input:focus-visible,
+.checkout__dialog button:focus-visible,
+.checkout .button:focus-visible,
+.checkout a:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
