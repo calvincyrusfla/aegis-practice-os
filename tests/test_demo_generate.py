@@ -45,6 +45,9 @@ GENERATED_TABLES = (
     "portal_accounts",
     "portal_activity",
     "filed_emails",
+    "settlement_statements",
+    "settlement_lines",
+    "signature_requests",
 )
 
 RATES = {

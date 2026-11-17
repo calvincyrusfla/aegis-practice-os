@@ -15,8 +15,9 @@ conflict searches, the open S6 hit, the sent engagement letter and its outbox e-
 (aegis.demo.intake_history), the deadlines of section 7.3 with their trigger events,
 verifications, the S7 trial date and its cascade, the calendar events and the simulated calendar
 sync log (aegis.demo.deadline_history), the portal accounts and activity with the S9 invoice view
-and the filed emails behind the email suggestions (aegis.demo.portal_history), and last the
-accounting periods, H..M2 locked.
+and the filed emails behind the email suggestions (aegis.demo.portal_history), the S10 closing
+statement sent for e-signature (aegis.demo.settlement_history), and last the accounting periods,
+H..M2 locked.
 
 Added in later batches:
 - showcase situations S1 to S10 (section 8)
@@ -47,6 +48,7 @@ from aegis.demo.deadline_history import build_deadline_history, write_deadline_h
 from aegis.demo.intake_history import build_intake_history, write_intake_history
 from aegis.demo.people import PeopleData, build_people
 from aegis.demo.portal_history import build_portal_history, write_portal_history
+from aegis.demo.settlement_history import build_settlement_history, write_settlement_history
 from aegis.demo.time_data import build_time, write_time
 from aegis.demo.trust_history import build_trust_history, write_trust_history
 from aegis.demo.trust_recon_history import build_trust_recon_history, write_trust_recon_history
@@ -118,6 +120,7 @@ def generate(engine: Engine, seed: int = DEFAULT_SEED, anchor: date | None = Non
     portal = build_portal_history(
         seed, calendar, people, clients, time_data, billing_history, trust_history
     )
+    settlement = build_settlement_history(seed, calendar, people, clients, trust_history)
     period_locks = build_period_locks(calendar, people, people.firm_id)
     counts: dict[str, int] = {}
 
@@ -152,6 +155,7 @@ def generate(engine: Engine, seed: int = DEFAULT_SEED, anchor: date | None = Non
         write_intake_history(connection, counts, intake)
         write_deadline_history(connection, counts, deadlines)
         write_portal_history(connection, counts, portal)
+        write_settlement_history(connection, counts, settlement)
         # Last: the database refuses writes dated in a locked period.
         write_period_locks(connection, counts, period_locks)
     counts["accounting_sync_runs"] = _post_past_months(engine, people, calendar)
