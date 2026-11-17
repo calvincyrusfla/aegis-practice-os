@@ -151,7 +151,7 @@ def parse_eml(data: bytes) -> ParsedEmail:
     if not isinstance(data, bytes) or not data.strip():
         raise unreadable
     try:
-        parsed = BytesParser(policy=policy.default).parsebytes(data)
+        parsed = BytesParser(_class=EmailMessage, policy=policy.default).parsebytes(data)
     except Exception as exc:  # noqa: BLE001
         raise unreadable from exc
     if not isinstance(parsed, EmailMessage):
