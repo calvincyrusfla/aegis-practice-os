@@ -15,6 +15,7 @@ import {
   stateLabel,
   text,
   tileOrder,
+  trackedText,
   verificationBadge,
 } from '../dashboard/dashboard-model.js';
 
@@ -134,14 +135,15 @@ function unbilled(data) {
     h(
       'div',
       { class: 'dashboard__stats' },
-      stat('Unbilled value', moneyWhole(data?.amount)),
-      stat('Unbilled time', hoursText(data?.minutes)),
+      stat('Ready to bill', moneyWhole(data?.amount)),
+      stat('Hours', hoursText(data?.minutes)),
     ),
   ];
   const oldest = longDay(data?.oldest_entry_date);
   if (oldest) out.push(h('p', { class: 'muted' }, 'Oldest entry: ' + oldest));
+  out.push(h('p', { class: 'muted dashboard__tracked' }, trackedText(data?.tracked_minutes)));
   if (!people.length) {
-    out.push(empty('No unbilled time.'));
+    out.push(empty('No time ready to bill.'));
     return out;
   }
   out.push(

@@ -16,6 +16,7 @@ import {
   stateLabel,
   text,
   tileOrder,
+  trackedText,
   verificationBadge,
 } from '../../aegis/web/static/js/dashboard/dashboard-model.js';
 
@@ -95,6 +96,18 @@ test('every tile has a heading, an explanation and a View link', () => {
   assert.equal(TILES.conflicts.href, '#/intake');
   assert.equal(TILES.portal.href, '#/settings');
   assert.equal(TILES.bill_run.href, '#/billing');
+  assert.equal(TILES.unbilled.title, 'Ready to bill');
+});
+
+test('trackedText names the arrangements and says the time is not billed by the hour', () => {
+  assert.equal(
+    trackedText(150),
+    'Tracked on flat-fee, contingency and pro bono matters: 2.50 hours (not billed by the hour)',
+  );
+  assert.equal(
+    trackedText(null),
+    'Tracked on flat-fee, contingency and pro bono matters: 0.00 hours (not billed by the hour)',
+  );
 });
 
 test('moneyWhole shows whole dollars with thousands separators', () => {

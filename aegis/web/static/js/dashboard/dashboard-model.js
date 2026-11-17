@@ -37,8 +37,8 @@ export const TILES = {
     href: '#/billing',
   },
   unbilled: {
-    title: 'Unbilled time',
-    explain: 'Time recorded but not yet on an invoice.',
+    title: 'Ready to bill',
+    explain: 'Hourly time recorded but not yet on an invoice.',
     href: '#/time',
   },
   realization: {
@@ -185,6 +185,14 @@ export function hoursText(minutes) {
   const whole = Number.isInteger(minutes) ? minutes : 0;
   const hours = formatHours(whole);
   return hours + (hours === '1.00' ? ' hour' : ' hours');
+}
+
+/** The line under "Ready to bill" for time on matters that are not billed by the hour. */
+export function trackedText(minutes) {
+  return (
+    'Tracked on flat-fee, contingency and pro bono matters: ' + hoursText(minutes) +
+    ' (not billed by the hour)'
+  );
 }
 
 function parseIso(iso) {

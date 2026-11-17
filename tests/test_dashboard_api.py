@@ -153,6 +153,35 @@ def test_associate_sees_deadlines_my_day_and_own_unbilled(
     assert len(tiles["unbilled"]["by_timekeeper"]) <= 1
 
 
+def test_unbilled_counts_only_hourly_matters_and_tracks_the_rest(
+    world: Engine, sign_in: Callable[[str | None, str | None], TestClient]
+) -> None:
+    sql = (
+        "SELECT m.billing_arrangement IN ('HOURLY', 'HYBRID') AS hourly, "
+        "coalesce(sum(t.billable_minutes), 0) AS minutes, min(t.entry_date) AS oldest "
+        "FROM time_entries t JOIN matters m ON m.matter_id = t.matter_id "
+        "WHERE t.status = 'RELEASED' AND t.is_billable GROUP BY 1"
+    )
+    contingency = (
+        "SELECT coalesce(sum(t.billable_minutes), 0) FROM time_entries t "
+        "JOIN matters m ON m.matter_id = t.matter_id "
+        "WHERE m.billing_arrangement = 'CONTINGENCY' AND t.status = 'RELEASED' AND t.is_billable"
+    )
+    with world.connect() as conn:
+        found = {bool(r.hourly): (int(r.minutes), r.oldest) for r in conn.execute(text(sql))}
+        on_contingency = int(conn.execute(text(contingency)).scalar_one())
+    assert on_contingency > 0
+    unbilled = _tiles(sign_in("MANAGING_PARTNER", None))["unbilled"]
+    assert set(unbilled) == {"minutes", "amount", "by_timekeeper", "oldest_entry_date", "tracked_minutes"}
+    hourly_minutes, hourly_oldest = found.get(True, (0, None))
+    other_minutes = found.get(False, (0, None))[0]
+    # Walls may hide a few matters from the user, so the tile is at most the firm-wide figure.
+    assert 0 < unbilled["minutes"] <= hourly_minutes
+    assert 0 < unbilled["tracked_minutes"] <= other_minutes
+    assert hourly_oldest is not None and unbilled["oldest_entry_date"] >= hourly_oldest.isoformat()
+    assert sum(p["minutes"] for p in unbilled["by_timekeeper"]) <= unbilled["minutes"]
+
+
 def test_bookkeeper_sees_ar_aging_and_trust_but_not_conflicts(
     sign_in: Callable[[str | None, str | None], TestClient],
 ) -> None:
