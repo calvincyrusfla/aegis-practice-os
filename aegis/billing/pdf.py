@@ -20,6 +20,14 @@ from reportlab.lib.units import inch
 from reportlab.pdfgen import canvas
 from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+from aegis.branding.documents import (
+    POWERED_BY,
+    DocumentBrand,
+    letterhead_lines,
+    logo_flowable,
+    primary_color,
+    tinted,
+)
 from aegis.core.money import format_usd
 
 Layout = Literal["STANDARD_DETAIL", "SUMMARY_BY_TIMEKEEPER"]
@@ -146,19 +154,30 @@ def _lines_block(lines: list[str], style: ParagraphStyle = _BODY) -> Paragraph:
     return Paragraph("<br/>".join(escape(x) for x in lines if x), style)
 
 
-def _header_blocks(doc: InvoiceDoc, width: float) -> list[Any]:
+def _header_blocks(doc: InvoiceDoc, width: float, brand: DocumentBrand | None = None) -> list[Any]:
     firm = doc.firm
+    ink: Any = NAVY if brand is None else primary_color(brand)
+    firm_name = firm.name
     firm_lines = [*firm.address_lines, f"{firm.phone}  |  {firm.email}"]
+    if brand is not None:
+        firm_name = brand.firm_name or firm.name
+        if any(letterhead_lines(brand)):  # a firm with no letterhead set keeps the standard lines
+            firm_lines = letterhead_lines(brand)
     if firm.tax_note:
         firm_lines.append(firm.tax_note)
-    left = [_p(firm.name, _FIRM), _lines_block(firm_lines, _SMALL)]
+    firm_style = _FIRM if brand is None else tinted(_FIRM, brand)
+    left: list[Any] = []
+    logo = logo_flowable(brand)
+    if logo is not None:
+        left.append(logo)
+    left += [_p(firm_name, firm_style), _lines_block(firm_lines, _SMALL)]
     right = [_p("INVOICE", _style("invTitle", fontName=FONT_BOLD, fontSize=16, leading=20,
-                                  textColor=NAVY, alignment=TA_RIGHT))]
+                                  textColor=ink, alignment=TA_RIGHT))]
     top = Table([[left, right]], colWidths=[width * 0.6, width * 0.4])
     top.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"),
                              ("LEFTPADDING", (0, 0), (-1, -1), 0),
                              ("RIGHTPADDING", (0, 0), (-1, -1), 0),
-                             ("LINEBELOW", (0, 0), (-1, 0), 1.2, NAVY),
+                             ("LINEBELOW", (0, 0), (-1, 0), 1.2, ink),
                              ("BOTTOMPADDING", (0, 0), (-1, -1), 8)]))
 
     bill = doc.bill_to
@@ -300,22 +319,24 @@ def _totals_box(doc: InvoiceDoc, has_expenses: bool) -> Table:
     return _box(rows, 240)
 
 
-def _trust_box(trust: TrustBlock) -> list[Any]:
+def _trust_box(trust: TrustBlock, heading: ParagraphStyle = _HEADING) -> list[Any]:
     rows: list[list[Any]] = [
         ["Opening trust balance", money_text(trust.opening)],
         ["Applied to this invoice", money_text(trust.applied)],
         ["Closing trust balance", money_text(trust.closing)],
     ]
-    return [Spacer(1, 8), _p("Trust account", _HEADING), _box(rows, 240)]
+    return [Spacer(1, 8), _p("Trust account", heading), _box(rows, 240)]
 
 
-def _account_blocks(account: AccountBlock, width: float) -> list[Any]:
+def _account_blocks(
+    account: AccountBlock, width: float, heading: ParagraphStyle = _HEADING
+) -> list[Any]:
     rows: list[list[Any]] = [
         ["Previous balance", money_text(account.previous_balance)],
         ["Payments received", money_text(account.payments)],
         ["Balance due", money_text(account.balance_due)],
     ]
-    out: list[Any] = [Spacer(1, 8), _p("Account summary", _HEADING), _box(rows, 240)]
+    out: list[Any] = [Spacer(1, 8), _p("Account summary", heading), _box(rows, 240)]
     if account.aging:
         head = list(account.aging.keys())
         aging = Table([head, [money_text(account.aging[k]) for k in head]],
@@ -332,45 +353,49 @@ def _account_blocks(account: AccountBlock, width: float) -> list[Any]:
     return out
 
 
-def _story(doc: InvoiceDoc, width: float) -> list[Any]:
-    story: list[Any] = _header_blocks(doc, width)
+def _story(doc: InvoiceDoc, width: float, brand: DocumentBrand | None = None) -> list[Any]:
+    story: list[Any] = _header_blocks(doc, width, brand)
+    heading = _HEADING if brand is None else tinted(_HEADING, brand)
     fee_lines = [ln for ln in doc.lines if ln.kind in ("FEE", "FLAT")]
     expense_lines = [ln for ln in doc.lines if ln.kind == "EXPENSE"]
 
     if doc.layout == "STANDARD_DETAIL":
         if fee_lines:
-            story += [_p("Professional services", _HEADING), _fees_table(fee_lines, width)]
+            story += [_p("Professional services", heading), _fees_table(fee_lines, width)]
         if expense_lines:
-            story += [_p("Expenses", _HEADING), _expenses_table(expense_lines, width)]
+            story += [_p("Expenses", heading), _expenses_table(expense_lines, width)]
         if fee_lines:
-            story += [_p("Summary by timekeeper", _HEADING), _timekeeper_table(fee_lines, width)]
+            story += [_p("Summary by timekeeper", heading), _timekeeper_table(fee_lines, width)]
     else:
         if fee_lines:
-            story += [_p("Summary by timekeeper", _HEADING), _timekeeper_table(fee_lines, width)]
+            story += [_p("Summary by timekeeper", heading), _timekeeper_table(fee_lines, width)]
         if expense_lines:
-            story += [_p("Expenses", _HEADING), _expenses_table(expense_lines, width)]
+            story += [_p("Expenses", heading), _expenses_table(expense_lines, width)]
 
     adjustments = _adjustments_table(doc, width)
     if adjustments is not None:
-        story += [_p("Adjustments", _HEADING), adjustments]
+        story += [_p("Adjustments", heading), adjustments]
 
     totals: list[Any] = [Spacer(1, 10), _totals_box(doc, bool(expense_lines) or doc.expenses_total != 0)]
     if doc.split_note:
         totals += [Spacer(1, 6), _p(doc.split_note)]
     groups: list[list[Any]] = [totals]
     if doc.trust is not None:
-        groups.append(list(_trust_box(doc.trust)))
+        groups.append(list(_trust_box(doc.trust, heading)))
     if doc.account is not None:
-        groups.append(list(_account_blocks(doc.account, width)))
+        groups.append(list(_account_blocks(doc.account, width, heading)))
     if doc.remittance_lines:
         # Keep the remittance on the same page as the block before it.
-        groups[-1] = groups[-1] + [Spacer(1, 8), _p("Remittance", _HEADING),
+        groups[-1] = groups[-1] + [Spacer(1, 8), _p("Remittance", heading),
                                    _lines_block(doc.remittance_lines)]
     story += [KeepTogether(g) for g in groups]
     return story
 
 
-def _canvas_maker(doc: InvoiceDoc) -> type[canvas.Canvas]:
+def _canvas_maker(doc: InvoiceDoc, brand: DocumentBrand | None = None) -> type[canvas.Canvas]:
+    ink: Any = NAVY if brand is None else primary_color(brand)
+    running_name = doc.firm.name if brand is None else (brand.firm_name or doc.firm.name)
+
     class NumberedCanvas(canvas.Canvas):  # type: ignore[misc]  # reportlab is untyped
         def __init__(self, *args: Any, **kwargs: Any) -> None:
             super().__init__(*args, **kwargs)
@@ -394,9 +419,9 @@ def _canvas_maker(doc: InvoiceDoc) -> type[canvas.Canvas]:
             right = page_w - 0.75 * inch
             self.saveState()
             self.setFont(FONT, 8)
-            self.setFillColor(NAVY)
-            self.drawString(left, page_h - 0.5 * inch, f"{doc.firm.name}  |  Invoice {doc.invoice_number}")
-            self.setStrokeColor(NAVY)
+            self.setFillColor(ink)
+            self.drawString(left, page_h - 0.5 * inch, f"{running_name}  |  Invoice {doc.invoice_number}")
+            self.setStrokeColor(ink)
             self.setLineWidth(0.6)
             self.line(left, page_h - 0.56 * inch, right, page_h - 0.56 * inch)
             self.line(left, 0.6 * inch, right, 0.6 * inch)
@@ -405,12 +430,17 @@ def _canvas_maker(doc: InvoiceDoc) -> type[canvas.Canvas]:
             if doc.is_demo:
                 self.setFont(FONT, 7)
                 self.drawString(left, 0.45 * inch, DEMO_FOOTER)
+            if brand is not None and brand.show_powered_by:
+                self.setFont(FONT, 7)
+                self.drawCentredString(page_w / 2, 0.3 * inch, POWERED_BY)
             self.restoreState()
 
     return NumberedCanvas
 
 
-def render_invoice_pdf(doc: InvoiceDoc, *, compress: bool = True) -> bytes:
+def render_invoice_pdf(
+    doc: InvoiceDoc, *, compress: bool = True, brand: DocumentBrand | None = None
+) -> bytes:
     """Render the invoice to PDF bytes. Pass compress=False to get readable page streams (tests)."""
     page_w, _ = letter
     margin = 0.75 * inch
@@ -427,5 +457,5 @@ def render_invoice_pdf(doc: InvoiceDoc, *, compress: bool = True) -> bytes:
         author=doc.firm.name,
         pageCompression=1 if compress else 0,
     )
-    template.build(_story(doc, width), canvasmaker=_canvas_maker(doc))
+    template.build(_story(doc, width, brand), canvasmaker=_canvas_maker(doc, brand))
     return buf.getvalue()
