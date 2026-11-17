@@ -105,6 +105,8 @@ class User(LegacyMixin, Base):
         UniqueConstraint("firm_id", "email", name="users_firm_id_email_key"),
         CheckConstraint(in_list("status", USER_STATUS), name="status"),
         CheckConstraint(in_list("timekeeper_class", TIMEKEEPER_CLASS), name="timekeeper_class"),
+        CheckConstraint("is_support = (support_technician_id IS NOT NULL)", name="is_support"),
+        UniqueConstraint("support_technician_id", name="users_support_technician_id_key"),
         Index(
             "users_legacy_idx",
             "firm_id",
@@ -124,6 +126,8 @@ class User(LegacyMixin, Base):
     timekeeper_class: Mapped[str | None] = mapped_column(String(30))
     default_rate: Mapped[Decimal | None] = mapped_column(Numeric(12, 4))
     bar_number: Mapped[str | None] = mapped_column(String(40))
+    is_support: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    support_technician_id: Mapped[uuid.UUID | None] = fk("technician_accounts.technician_id", nullable=True)
     created_at: Mapped[datetime] = created_at_col()
     updated_at: Mapped[datetime] = updated_at_col()
 

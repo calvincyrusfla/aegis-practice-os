@@ -73,7 +73,7 @@ def _demo_firm_id(session: Session) -> UUID:
 
 
 def me_payload(user: SessionUser, settings: Settings) -> dict[str, Any]:
-    return {
+    payload: dict[str, Any] = {
         "user_id": str(user.user_id),
         "full_name": user.full_name,
         "firm_name": user.firm_name,
@@ -82,6 +82,12 @@ def me_payload(user: SessionUser, settings: Settings) -> dict[str, Any]:
         "edition": settings.edition,
         "is_demo": settings.is_demo,
     }
+    if user.support is not None:
+        payload["support_session"] = {
+            "expires_at": user.support.expires_at.isoformat(),
+            "approved_by": user.support.approved_by,
+        }
+    return payload
 
 
 @router.get("/demo/sign-in-options")
@@ -102,6 +108,7 @@ def sign_in_options(request: Request) -> dict[str, Any]:
                 UserRole.firm_id == firm_id,
                 User.firm_id == firm_id,
                 User.status == "ACTIVE",
+                User.is_support.is_(False),
             )
             .order_by(User.created_at, User.user_id)
         ).all()
@@ -137,7 +144,10 @@ def sign_in(body: SignInRequest, request: Request) -> JSONResponse:
         firm_id = _demo_firm_id(session)
         found = session.execute(
             select(User.user_id).where(
-                User.user_id == body.user_id, User.firm_id == firm_id, User.status == "ACTIVE"
+                User.user_id == body.user_id,
+                User.firm_id == firm_id,
+                User.status == "ACTIVE",
+                User.is_support.is_(False),
             )
         ).scalar_one_or_none()
     if found is None:

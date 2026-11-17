@@ -14,6 +14,7 @@ import json
 import time
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Annotated, Any
 from uuid import UUID
 
@@ -56,6 +57,14 @@ class SessionToken:
 
 
 @dataclass(frozen=True)
+class SupportInfo:
+    """Set on the user of a technician's read-only support session."""
+
+    expires_at: datetime
+    approved_by: str
+
+
+@dataclass(frozen=True)
 class SessionUser:
     user_id: UUID
     firm_id: UUID
@@ -63,6 +72,7 @@ class SessionUser:
     firm_name: str
     role_keys: tuple[str, ...]
     permissions: frozenset[Permission]
+    support: SupportInfo | None = None
 
     @property
     def permission_names(self) -> list[str]:
@@ -157,11 +167,44 @@ def load_session_user(session: Session, user_id: UUID, firm_id: UUID, is_demo: b
     )
 
 
+def support_viewer_user(request: Request) -> SessionUser:
+    """The support user for a technician cookie with an approved session; 401 otherwise.
+
+    Anything but GET or HEAD is refused with 403 SUPPORT_READ_ONLY. The imports are local because the
+    technician modules import this one.
+    """
+    from aegis.technician.session import technician_token
+    from aegis.technician.viewer import viewer_for_request
+
+    parsed = technician_token(request)
+    if parsed is None:
+        raise not_signed_in()
+    engine = app_engine(request)
+    with firm_session(engine, parsed.firm_id, None) as session:
+        user = viewer_for_request(
+            session,
+            parsed.firm_id,
+            parsed.technician_id,
+            request.method,
+            request.url.path,
+            datetime.now(UTC),
+        )
+    if user is None:
+        raise not_signed_in()
+    if request.method.upper() not in ("GET", "HEAD"):
+        raise ApiError(
+            403,
+            "SUPPORT_READ_ONLY",
+            "A support session is read-only. Nothing can be changed while you are viewing as support.",
+        )
+    return user
+
+
 def current_user(request: Request) -> SessionUser:
     """The signed-in user. Raises 401 NOT_SIGNED_IN when the cookie is missing, expired or tampered."""
     token = request.cookies.get(COOKIE_NAME)
     if not token:
-        raise not_signed_in()
+        return support_viewer_user(request)
     settings = app_settings(request)
     parsed = verify_session(settings.secret_key, token)
     if parsed is None:
