@@ -401,6 +401,17 @@ Other payment situations:
   ledgers (rule 14 of the trust rules). The generator produces a simulated bank statement
   per account per month to make this true.
 
+#### 7.5.1 Settlement (`aegis/demo/settlement_history.py`)
+
+- One `settlement_statements` row for showcase S10, on the personal injury matter that holds the
+  $150,000.00 deposit from Cormorant Casualty Insurance Co. (`deposit_entry_id` is that entry).
+- Lines come from `aegis.settlements.calc.build_statement`: fee 33.3333% = $49,999.95 (payee the
+  firm), costs $2,418.60, Bayview Regional Clinic medical lien $6,200.00, client net $91,381.45.
+- Prepared by the responsible attorney on A−2 and sent on A−1 at 10:00 firm-local time with a
+  `signature_requests` row (`CLOSING_STATEMENT`, `SIMULATED`, status `SENT`, PDF from
+  `aegis/settlements/pdf.py`). Not signed; no payout requests.
+- Written the way the 0016 guards require: draft with its lines first, then the request, then SENT.
+
 ## 8. Showcase situations
 
 The sales script relies on these. Each one must exist after every reset, for any anchor.
