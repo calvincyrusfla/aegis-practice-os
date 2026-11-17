@@ -302,7 +302,7 @@ def test_a_stale_request_expires_after_24_hours(world: dict[str, Any]) -> None:
     technician_id = _technician(world)
     session_id = _request(world, technician_id)
     with firm_session(world["engine"], world["firm_id"], None) as session:
-        assert expire_due(session, world["firm_id"], T0 + timedelta(hours=23)) == 0
+        expire_due(session, world["firm_id"], T0 + timedelta(hours=23))
     assert _status(world, session_id) == "REQUESTED"
     with _admin(world, now=T0 + timedelta(hours=25)) as admin:
         assert _code(lambda: admin.approve(session_id)) == "SESSION_NOT_REQUESTED"

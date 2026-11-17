@@ -8,7 +8,6 @@ the support user for an approved, unexpired support session (and logs the view) 
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-from typing import Protocol
 from uuid import UUID
 
 from sqlalchemy import select
@@ -43,24 +42,13 @@ VIEW_THROTTLE = timedelta(minutes=1)
 _READ_METHODS = ("GET", "HEAD")
 
 
-class TechnicianLike(Protocol):
-    @property
-    def technician_id(self) -> UUID: ...
-
-    @property
-    def username(self) -> str: ...
-
-    @property
-    def display_name(self) -> str: ...
-
-
 def _find(session: Session, firm_id: UUID, technician_id: UUID) -> User | None:
     return session.execute(
         select(User).where(User.firm_id == firm_id, User.support_technician_id == technician_id)
     ).scalar_one_or_none()
 
 
-def support_user_for(session: Session, firm_id: UUID, technician: TechnicianLike) -> User:
+def support_user_for(session: Session, firm_id: UUID, technician: TechnicianAccount) -> User:
     """The technician's support user, created on first use. It has no roles and is not a timekeeper."""
     existing = _find(session, firm_id, technician.technician_id)
     if existing is not None:
