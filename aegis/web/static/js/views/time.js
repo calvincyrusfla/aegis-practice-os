@@ -1,7 +1,7 @@
 // Time screen: the weekly time sheet, keyboard first, with guideline checks and release.
 // Pure week logic lives in ../time/week.js; this file is the thin DOM layer.
 
-import { h, ensureStylesheet } from '../ui.js';
+import { h, ensureStylesheet, firmToday } from '../ui.js';
 import { createMatterPicker } from '../components/matter-picker.js';
 import { formatDate, formatHours, formatMoney } from '../format.js';
 import {
@@ -24,9 +24,7 @@ let state = null;
 let listeners = [];
 
 function todayIso() {
-  const d = new Date();
-  const pad = (n) => String(n).padStart(2, '0');
-  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  return firmToday();
 }
 
 function message(error) {

@@ -2,7 +2,7 @@
 // Opened from Time review with import(). Pure logic lives in ./file-email-model.js.
 
 import { ApiError } from '../api.js';
-import { ensureStylesheet, h } from '../ui.js';
+import { ensureStylesheet, firmToday, h } from '../ui.js';
 import {
   buildSampleEml,
   checkEmlFile,
@@ -53,9 +53,7 @@ async function upload(path, form) {
 }
 
 function todayIso() {
-  const d = new Date();
-  const pad = (n) => String(n).padStart(2, '0');
-  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  return firmToday();
 }
 
 /**
@@ -79,7 +77,7 @@ export function openFileEmailDialog({ api, toast, onFiled, firmTimezone, demo = 
     results: [],
     busy: false,
     filed: null,
-    zone: text(firmTimezone),
+    zone: text(firmTimezone) || text(document.documentElement.dataset.firmTimezone),
   };
 
   const dialog = h('dialog', {

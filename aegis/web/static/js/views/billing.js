@@ -3,7 +3,7 @@
 // separate modules loaded with import() so the board still works if one of them is missing.
 
 import { formatDate, formatHours, formatMoney } from '../format.js';
-import { confirmDialog, ensureStylesheet, h } from '../ui.js';
+import { confirmDialog, ensureStylesheet, firmToday, h } from '../ui.js';
 import {
   BOARD_STATES,
   STATE_LABELS,
@@ -269,7 +269,7 @@ export async function render(container, ctx) {
 
   function drawRunList() {
     const cutOff = h('input', { type: 'date', class: 'input', id: 'billing-cutoff', required: true });
-    cutOff.value = defaultCutOff(new Date());
+    cutOff.value = defaultCutOff(firmToday());
     const name = h('input', {
       type: 'text',
       class: 'input',

@@ -1,7 +1,7 @@
 // Timer pill in the title bar: shows the running or paused timer and controls it.
 
 import { formatHours } from '../format.js';
-import { h, localIsoDate } from '../ui.js';
+import { firmToday, h } from '../ui.js';
 import { createMatterPicker } from './matter-picker.js';
 
 const POLL_MS = 30000;
@@ -84,9 +84,9 @@ export function mountTimerPill(slot, ctx) {
       const result = await api.post('/api/timers/' + stopping.timer_id + '/stop', {});
       const stopped = result && result.timer ? result.timer : stopping;
       let minutes = Math.max(1, Math.ceil((stopped.elapsed_seconds ?? 0) / 60));
-      let entryDate = localIsoDate();
+      let entryDate = firmToday();
       try {
-        const today = localIsoDate();
+        const today = firmToday();
         const data = await api.get('/api/time/entries?from=' + today + '&to=' + today);
         const entry = (data?.entries ?? []).find((e) => e.entry_id === result?.entry_id);
         if (entry) {

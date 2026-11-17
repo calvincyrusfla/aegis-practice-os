@@ -1,6 +1,8 @@
 // Pure logic for the Reports screen: catalog grouping, filter defaults, query string and hash,
 // and cell formatting. No DOM here, so node --test can load it.
 
+import { firmToday } from '../ui.js';
+
 export const GROUP_ORDER = ['Time', 'Billing', 'Receivables', 'Trust'];
 export const ACCOUNTING_KEY = 'accounting';
 
@@ -24,9 +26,9 @@ function isoOf(year, month, day) {
   return year + '-' + pad(month) + '-' + pad(day);
 }
 
-/** Today as YYYY-MM-DD in local time. */
+/** Today as YYYY-MM-DD in the firm time zone. */
 export function todayIso(now = new Date()) {
-  return isoOf(now.getFullYear(), now.getMonth() + 1, now.getDate());
+  return firmToday(now);
 }
 
 /** First and last day of the month before the one containing today. */

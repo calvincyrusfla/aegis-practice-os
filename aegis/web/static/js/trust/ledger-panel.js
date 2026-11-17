@@ -1,7 +1,7 @@
 // Matter ledger panel: balance strip, entries with running balance, and the dialogs for Record deposit,
 // Mark cleared, Request disbursement/refund/transfer and Reverse. Pure logic lives in ./trust-model.js.
 
-import { h, localIsoDate } from '../ui.js';
+import { firmToday, h } from '../ui.js';
 import { formatDate, formatMoney } from '../format.js';
 import {
   DEPOSIT_METHODS,
@@ -327,7 +327,7 @@ export async function renderLedgerPanel(container, ctx, options = {}) {
         { name: 'amount', label: 'Amount', inputmode: 'decimal', required: true },
         { name: 'payor', label: 'Paid by', required: true },
         { name: 'method', label: 'Method', kind: 'select', options: DEPOSIT_METHODS.map((m) => [m, m]), value: 'CHECK' },
-        { name: 'received_on', label: 'Received on', type: 'date', value: localIsoDate(), required: true },
+        { name: 'received_on', label: 'Received on', type: 'date', value: firmToday(), required: true },
         { name: 'reference', label: 'Reference (optional)' },
         { name: 'memo', label: 'Memo (optional)' },
       ],

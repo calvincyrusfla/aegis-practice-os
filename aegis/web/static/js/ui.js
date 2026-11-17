@@ -208,15 +208,46 @@ export function unregisterShortcuts(map) {
   }
 }
 
-/** Local calendar date as YYYY-MM-DD (today by default). */
+// ---- Firm time zone ----
+
+function browserTimeZone() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+}
+
+/** The firm's IANA time zone (set by app.js from /api/me), or the browser's zone until it is known. */
+export function firmTimeZone() {
+  const root = typeof document === 'undefined' ? null : document.documentElement;
+  const zone = String(root?.dataset?.firmTimezone ?? '').trim();
+  if (zone) {
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone: zone });
+      return zone;
+    } catch {
+      // an unknown zone name: use the browser's zone
+    }
+  }
+  return browserTimeZone();
+}
+
+/** The calendar date of the moment as YYYY-MM-DD in the firm time zone (now by default). */
 export function localIsoDate(date = new Date()) {
-  return (
-    date.getFullYear() +
-    '-' +
-    String(date.getMonth() + 1).padStart(2, '0') +
-    '-' +
-    String(date.getDate()).padStart(2, '0')
-  );
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: firmTimeZone(),
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date);
+  const get = (type) => parts.find((p) => p.type === type)?.value ?? '';
+  return get('year') + '-' + get('month') + '-' + get('day');
+}
+
+/** Today as YYYY-MM-DD in the firm time zone; now can be injected for tests. */
+export function firmToday(now = new Date()) {
+  return localIsoDate(now);
 }
 
 /** Call fn once ms milliseconds have passed without another call. */

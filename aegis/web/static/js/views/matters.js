@@ -2,7 +2,7 @@
 // Settlements tabs. Pure logic lives in ../matters/matters-model.js. The hash holds the filters, the sort
 // and the tab; changes to it are written with replaceState so the screen does not redraw.
 
-import { debounce, ensureStylesheet, h, localIsoDate } from '../ui.js';
+import { debounce, ensureStylesheet, firmToday, h } from '../ui.js';
 import {
   DEFAULT_FILTERS,
   MATTER_TABS,
@@ -550,7 +550,7 @@ export async function render(container, ctx) {
 
     // Time
 
-    const timeState = { range: defaultRange(localIsoDate()), status: 'ALL' };
+    const timeState = { range: defaultRange(firmToday()), status: 'ALL' };
 
     function showTime() {
       const query = timeQuery(timeState.range, timeState.status);

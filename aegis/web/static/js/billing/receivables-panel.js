@@ -1,7 +1,7 @@
 // Receivables panel: aging by client on the left, the selected client's open invoices and unapplied
 // payments on the right, and the Record payment dialog. Pure logic lives in ./receivables-model.js.
 
-import { h, ensureStylesheet, localIsoDate } from '../ui.js';
+import { h, ensureStylesheet, firmToday } from '../ui.js';
 import { formatMoney, formatDate } from '../format.js';
 import {
   AGING_BUCKETS,
@@ -52,7 +52,7 @@ export function renderReceivablesPanel(container, ctx, { clientId = null, onClie
   const permissions = ctx.me?.permissions ?? [];
   const canRecord = permissions.includes('record_payments');
   const state = {
-    asOf: localIsoDate(),
+    asOf: firmToday(),
     aging: null,
     sort: { key: 'client', dir: 'asc' },
     clientId,
@@ -404,7 +404,7 @@ export function renderReceivablesPanel(container, ctx, { clientId = null, onClie
     if (button) button.disabled = true;
     try {
       const result = await ctx.api.post('/api/ar/payments/' + encodeURIComponent(payment.payment_id) + '/apply', {
-        applied_on: localIsoDate(),
+        applied_on: firmToday(),
       });
       if (!alive) return;
       ctx.toast(paymentMessage(result).replace('Payment recorded', 'Payment applied'), 'success');
@@ -450,7 +450,7 @@ export function renderReceivablesPanel(container, ctx, { clientId = null, onClie
 
     const payer = h('input', { type: 'text', class: 'input', id: 'receivables-pay-payer', readonly: true, value: name });
     const receivedOn = h('input', { type: 'date', class: 'input', id: 'receivables-pay-date', required: true });
-    receivedOn.value = localIsoDate();
+    receivedOn.value = firmToday();
     const method = h(
       'select',
       { class: 'input', id: 'receivables-pay-method' },

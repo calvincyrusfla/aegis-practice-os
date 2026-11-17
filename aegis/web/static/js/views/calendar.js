@@ -2,7 +2,7 @@
 // ../calendar/calendar-model.js. The deadline panel and the add/move dialogs are separate modules loaded
 // with import(), so the calendar still works when one of them is missing.
 
-import { ensureStylesheet, h, localIsoDate } from '../ui.js';
+import { ensureStylesheet, firmToday, h } from '../ui.js';
 import {
   RULES_LABEL,
   addDays,
@@ -65,7 +65,7 @@ function titleCase(value) {
   return raw ? raw[0].toUpperCase() + raw.slice(1) : '';
 }
 
-/** Today in the firm time zone; the browser's date until the zone is known. */
+/** Today in the given time zone; the firm's date from /api/me until the zone is known. */
 function todayIn(timeZone) {
   const zone = text(timeZone);
   if (zone) {
@@ -80,10 +80,10 @@ function todayIn(timeZone) {
       const iso = get('year') + '-' + get('month') + '-' + get('day');
       if (parseIso(iso)) return iso;
     } catch {
-      // fall back to the browser's date
+      // fall back to the firm's date from /api/me
     }
   }
-  return localIsoDate();
+  return firmToday();
 }
 
 function disposeHandle(handle) {
@@ -117,7 +117,7 @@ export async function render(container, ctx) {
     scope: 'mine',
     zone: '',
     rulesLabel: RULES_LABEL,
-    cursor: localIsoDate(),
+    cursor: firmToday(),
     when: 'upcoming',
     mine: false,
     unverified: false,
@@ -537,7 +537,7 @@ export async function render(container, ctx) {
 
   async function knowZone(token) {
     if (state.zone) return;
-    const now = localIsoDate();
+    const now = firmToday();
     try {
       const data = await ctx.api.get('/api/calendar?from=' + now + '&to=' + now + '&scope=mine');
       if (alive && token === loadNo) learnFirm(data);

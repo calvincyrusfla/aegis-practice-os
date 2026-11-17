@@ -2,7 +2,7 @@
 
 import { ApiError } from '../api.js';
 import { formatDate, formatHours } from '../format.js';
-import { h, ensureStylesheet } from '../ui.js';
+import { h, ensureStylesheet, firmTimeZone, firmToday } from '../ui.js';
 import { createMatterPicker } from '../components/matter-picker.js';
 import { canMerge, dayBar, mergeNarrative, nextIndex, previewBillable, suggestedMinutes } from '../time/review-model.js';
 
@@ -11,8 +11,7 @@ const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
 let cleanup = null;
 
 function todayIso() {
-  const d = new Date();
-  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+  return firmToday();
 }
 
 function longHeading(iso) {
@@ -24,7 +23,13 @@ function longHeading(iso) {
 
 function clock(iso) {
   const d = new Date(iso);
-  return d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0');
+  if (Number.isNaN(d.getTime())) return '';
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone: firmTimeZone(),
+    hour: 'numeric',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).format(d);
 }
 
 function codes(s) {
