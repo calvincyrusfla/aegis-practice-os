@@ -1,0 +1,66 @@
+.file-email {
+  background: var(--color-card);
+  color: var(--color-ink);
+  border: var(--hairline) solid var(--color-line);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+  width: min(640px, 92vw);
+  max-height: 90vh;
+  overflow: auto;
+}
+.file-email h2 { margin-top: 0; }
+.file-email__intro, .file-email__hint {
+  color: var(--color-ink-secondary);
+  font-size: var(--font-size-small);
+}
+.file-email__drop {
+  border: var(--hairline) dashed var(--color-line);
+  border-radius: var(--radius);
+  padding: var(--space-3);
+  display: grid;
+  gap: var(--space-2);
+}
+.file-email__drop--over { border-color: var(--color-primary); background: var(--color-well); }
+.file-email__label { font-weight: 600; }
+.file-email__demo { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
+.file-email__demo span { font-size: var(--font-size-small); color: var(--color-ink-secondary); }
+.file-email__error { color: var(--color-critical); }
+.file-email__error:empty, .file-email__status:empty { display: none; }
+.file-email__status { font-weight: 600; }
+.file-email__email dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-1) var(--space-3);
+}
+.file-email__email dt { color: var(--color-ink-secondary); font-size: var(--font-size-small); }
+.file-email__email dd { margin: 0; overflow-wrap: anywhere; }
+.file-email__preview {
+  white-space: pre-wrap;
+  font-family: var(--font-mono);
+  font-size: var(--font-size-small);
+  background: var(--color-well);
+  border-radius: var(--radius);
+  padding: var(--space-2);
+  max-height: 12em;
+  overflow: auto;
+}
+.file-email__choose {
+  border: var(--hairline) solid var(--color-line);
+  border-radius: var(--radius);
+  margin-top: var(--space-3);
+}
+.file-email__matters { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
+.file-email__matter { display: flex; gap: var(--space-2); align-items: baseline; }
+.file-email__matter label { display: grid; }
+.file-email__reason { font-size: var(--font-size-small); color: var(--color-ink-secondary); }
+.file-email__search-row { display: grid; gap: var(--space-1); margin: var(--space-3) 0 var(--space-2); }
+.file-email__search {
+  font: inherit;
+  color: var(--color-ink);
+  background: var(--color-card);
+  border: var(--hairline) solid var(--color-line);
+  border-radius: var(--radius);
+  padding: var(--space-1) var(--space-2);
+}
+.file-email__actions { display: flex; gap: var(--space-2); margin-top: var(--space-3); }
+.file-email :focus-visible { outline: var(--focus-ring-width) solid var(--color-focus); outline-offset: 2px; }
