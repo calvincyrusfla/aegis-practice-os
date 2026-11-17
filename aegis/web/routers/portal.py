@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import asdict, is_dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
 from fastapi import APIRouter, Query, Request, Response
@@ -254,7 +254,7 @@ def payments(portal: PortalClient) -> list[dict[str, Any]]:
 def trust_statement(
     portal: PortalClient,
     as_of: date | None = None,
-    date_from: date | None = Query(None, alias="from"),
+    date_from: Annotated[date | None, Query(alias="from")] = None,
 ) -> dict[str, Any]:
     day = as_of or date.today()
     statements = portal.trust_statement(day, date_from)

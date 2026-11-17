@@ -135,11 +135,11 @@ def test_s10_statement_end_to_end(world: Engine, sign_in: SIGNED_IN) -> None:
     assert [line["amount"] for line in draft["lines"]] == ["49999.95", "2418.60", "6200.00", "91381.45"]
     assert all(line["remaining"] == line["amount"] for line in draft["lines"])
     assert all(line["paid"] == "0.00" and line["pending"] == "0.00" for line in draft["lines"])
-    lien_id = next(line["line_id"] for line in draft["lines"] if line["kind"] == "LIEN")
 
     again = {**_body(deposit), "gross": "150000"}
     replaced = _ok(client.put(f"/api/settlements/{statement_id}", json=again))
     assert replaced["statement_id"] == statement_id and len(replaced["lines"]) == 4
+    lien_id = next(line["line_id"] for line in replaced["lines"] if line["kind"] == "LIEN")
     assert _ok(client.get(f"/api/settlements/{statement_id}"))["client_net"] == "91381.45"
     listed = _ok(client.get(f"/api/settlements?matter_id={deposit['matter_id']}"))
     assert [s["statement_id"] for s in listed] == [statement_id]
