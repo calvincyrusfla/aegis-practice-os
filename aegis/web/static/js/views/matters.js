@@ -107,10 +107,12 @@ function tile(name, value) {
   );
 }
 
+// Each item is [name, money] or [name, text, 'text'] for a value that is already worded.
 function tiles(items) {
-  const shown = items.filter(([, value]) => moneyOrBlank(value) !== '');
+  const shownValue = ([, value, kind]) => (kind === 'text' ? text(value) : moneyOrBlank(value));
+  const shown = items.filter((item) => shownValue(item) !== '');
   if (shown.length === 0) return null;
-  const items_ = shown.map(([name, value]) => tile(name, moneyOrBlank(value)));
+  const items_ = shown.map((item) => tile(item[0], shownValue(item)));
   return h('div', { class: 'matters__tiles' }, items_);
 }
 
@@ -119,6 +121,17 @@ function pairs(items) {
   if (shown.length === 0) return h('p', { class: 'muted' }, 'Nothing recorded.');
   const parts = shown.flatMap(([name, value]) => [h('dt', {}, name), h('dd', {}, text(value))]);
   return h('dl', { class: 'matters__facts' }, parts);
+}
+
+// Only hourly and hybrid matters have unbilled value; time on the others is tracked, not billed by the hour.
+const HOURLY_ARRANGEMENTS = new Set(['HOURLY', 'HYBRID']);
+
+function billedHourly(arrangement) {
+  return HOURLY_ARRANGEMENTS.has(text(arrangement).toUpperCase());
+}
+
+function trackedLabel(minutes) {
+  return 'Tracked ' + (minutesOrBlank(minutes) || '0.00') + ' h';
 }
 
 function field(id, name, control) {
@@ -287,6 +300,9 @@ export async function render(container, ctx) {
             text(value, '(no number)'),
           );
           return cell(link);
+        }
+        if (column.key === 'unbilled_amount' && !billedHourly(row?.billing_arrangement)) {
+          return cell(h('span', { class: 'muted' }, trackedLabel(row?.tracked_minutes)), true);
         }
         if (column.kind === 'money') return cell(moneyOrBlank(value), true);
         if (column.kind === 'date') {
@@ -485,7 +501,9 @@ export async function render(container, ctx) {
           ['Billed to date', t.billed_to_date],
           ['Collected to date', t.collected_to_date],
           ['Written off', t.written_off],
-          ['Unbilled', t.unbilled_amount],
+          billedHourly(detail?.billing_arrangement)
+            ? ['Unbilled', t.unbilled_amount]
+            : ['Not billed by the hour', trackedLabel(detail?.tracked_minutes), 'text'],
           ['A/R balance', t.ar_balance],
           ['A/R overdue', t.ar_overdue],
           ['Trust balance', t.trust_balance],

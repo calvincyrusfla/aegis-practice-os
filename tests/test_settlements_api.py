@@ -142,7 +142,9 @@ def test_s10_statement_end_to_end(world: Engine, sign_in: SIGNED_IN) -> None:
     lien_id = next(line["line_id"] for line in replaced["lines"] if line["kind"] == "LIEN")
     assert _ok(client.get(f"/api/settlements/{statement_id}"))["client_net"] == "91381.45"
     listed = _ok(client.get(f"/api/settlements?matter_id={deposit['matter_id']}"))
-    assert [s["statement_id"] for s in listed] == [statement_id]
+    # The demo may already hold a statement on this matter (aegis/demo/settlement_history.py).
+    assert statement_id in {s["statement_id"] for s in listed}
+    assert all(s["matter_id"] == deposit["matter_id"] for s in listed)
     assert statement_id in {s["statement_id"] for s in _ok(client.get("/api/settlements"))}
 
     pdf = client.get(f"/api/settlements/{statement_id}/pdf")

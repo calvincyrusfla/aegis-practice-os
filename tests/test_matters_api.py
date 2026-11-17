@@ -114,8 +114,8 @@ def test_list_shape_and_status_filters(world: Engine, apps: tuple[SignIn, SignIn
     assert set(first) == {
         "matter_id", "matter_number", "title", "client_id", "client_name", "practice_area",
         "billing_arrangement", "status", "responsible_attorney_id", "responsible_attorney_name",
-        "opened_date", "unbilled_minutes", "unbilled_amount", "ar_balance", "trust_balance",
-        "next_deadline_date", "next_deadline_title",
+        "opened_date", "unbilled_minutes", "unbilled_amount", "tracked_minutes", "ar_balance",
+        "trust_balance", "next_deadline_date", "next_deadline_title",
     }  # fmt: skip
     assert [m["matter_number"] for m in everything] == sorted(m["matter_number"] for m in everything)
 
@@ -218,8 +218,10 @@ def test_totals_for_one_matter_equal_the_sums_computed_here(
 
     detail = _ok(client.get(f"/api/matters/{matter_id}"))
     assert {k: detail[k] for k in row} == row
+    assert row["billing_arrangement"] in ("HOURLY", "HYBRID")
     assert row["unbilled_minutes"] == unbilled_minutes
     assert row["unbilled_amount"] == _money(unbilled_amount)
+    assert row["tracked_minutes"] == 0
     assert row["ar_balance"] == _money(open_balance)
     assert row["trust_balance"] == _money(trust_balance)
     if upcoming:
@@ -251,6 +253,34 @@ def test_totals_for_one_matter_equal_the_sums_computed_here(
         "SELECT count(*) FROM settlement_statements WHERE matter_id = :m AND status <> 'VOID'",
         m=matter_id,
     )
+
+
+def test_time_on_a_contingency_matter_is_tracked_not_unbilled(
+    world: Engine, apps: tuple[SignIn, SignInAs]
+) -> None:
+    released = (
+        "SELECT t.matter_id, sum(t.billable_minutes) FROM time_entries t "
+        "JOIN matters m ON m.matter_id = t.matter_id "
+        "WHERE m.billing_arrangement = :a AND t.status = 'RELEASED' AND t.is_billable "
+        "GROUP BY t.matter_id HAVING sum(t.billable_minutes) > 0 ORDER BY t.matter_id LIMIT 1"
+    )
+    found = _rows(world, released, a="CONTINGENCY")
+    assert found, "the demo has a contingency matter with released, billable time"
+    matter_id, minutes = str(found[0][0]), int(found[0][1])
+    client = apps[0]("MANAGING_PARTNER")
+    row = next(m for m in _get_all(client) if m["matter_id"] == matter_id)
+    assert row["billing_arrangement"] == "CONTINGENCY"
+    assert row["unbilled_minutes"] == 0 and row["unbilled_amount"] == "0.00"
+    assert row["tracked_minutes"] == minutes > 0
+    detail = _ok(client.get(f"/api/matters/{matter_id}"))
+    assert detail["unbilled_minutes"] == 0 and detail["tracked_minutes"] == minutes
+    assert detail["totals"]["unbilled_amount"] == "0.00"
+
+    everything = _get_all(client)
+    hourly = [m for m in everything if m["billing_arrangement"] in ("HOURLY", "HYBRID")]
+    others = [m for m in everything if m["billing_arrangement"] not in ("HOURLY", "HYBRID")]
+    assert all(m["tracked_minutes"] == 0 for m in hourly)
+    assert all(m["unbilled_minutes"] == 0 and m["unbilled_amount"] == "0.00" for m in others)
 
 
 def test_detail_shape(world: Engine, apps: tuple[SignIn, SignInAs]) -> None:
