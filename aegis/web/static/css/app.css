@@ -72,6 +72,23 @@ td.num,
   letter-spacing: 0.08em;
 }
 
+.support-banner {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 100;
+  padding: var(--space-2) var(--space-3, 12px);
+  background: #fbbf24;
+  color: #1f1300;
+  font-weight: 600;
+  text-align: center;
+}
+
+.titlebar .brand-logo {
+  flex: none;
+}
+
 .titlebar__spacer {
   flex: 1;
 }

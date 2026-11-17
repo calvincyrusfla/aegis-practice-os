@@ -2,6 +2,7 @@
 // js/views/<route>.js, the timer pill and the command box.
 
 import { ApiError, del, get, patch, post } from './api.js';
+import { supportBannerText } from './branding.js';
 import { cancelCommand, parseCommand, previewCommand, runCommand } from './command.js';
 import { mountTimerPill } from './components/timer-pill.js';
 import { initials } from './format.js';
@@ -355,7 +356,11 @@ function renderShell(me) {
   const sections = visibleSections(me.permissions);
   const main = h('main', { class: 'main', id: 'main', tabindex: '-1' });
   const app = h('div', { class: 'app' }, renderTitleBar(me), renderNav(sections), main);
-  root().replaceChildren(app);
+  const bannerText = supportBannerText(me.support_session);
+  const banner = bannerText
+    ? h('div', { class: 'support-banner', id: 'support-banner', role: 'status' }, bannerText)
+    : null;
+  root().replaceChildren(...(banner ? [app, banner] : [app]));
   const slot = document.getElementById('timer-slot');
   if (slot && (me.permissions ?? []).includes('record_time')) {
     timerPill = mountTimerPill(slot, { me, api: API, navigate, toast });
