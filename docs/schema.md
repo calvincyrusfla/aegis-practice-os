@@ -721,6 +721,10 @@ Columns: `calendar_event_id`, `firm_id`, `matter_id` (optional, references `matt
 (VARCHAR(200)), `starts_at`, `ends_at` (TIMESTAMPTZ, `ends_at` not before `starts_at`),
 `all_day` (default false), `location` (VARCHAR(200), optional), `created_at`, `updated_at`.
 
+Since migration `0015_calendar_event_delete`, `aegis_app` may also delete `calendar_events` rows
+(the only deadline table it may delete from). The firm isolation policy covers deletes, and the
+audit trigger records each delete in `audit_log` with the row as it was in `before`.
+
 ### calendar_sync_log
 
 Insert-only (`SYNC_LOG_IMMUTABLE` on update or delete). Columns: `log_id`, `firm_id`,
