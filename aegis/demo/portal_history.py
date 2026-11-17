@@ -415,22 +415,26 @@ class _Builder:
                 team.setdefault(link["matter_id"], []).append(link["user_id"])
         matters = sorted(self.clients.matters, key=lambda m: m["matter_number"])
         days = work_days(self.calendar.H, self.calendar.offset(-1))
-        picked = sorted(self.rng.sample(days, min(EARLIER_EMAIL_COUNT, len(days))))
-        if len(picked) < EARLIER_EMAIL_COUNT:
-            picked += [self.rng.choice(days) for _ in range(EARLIER_EMAIL_COUNT - len(picked))]
-            picked.sort()
-        for day in picked:
-            options = [
-                m
-                for m in matters
-                if m["opened_date"] < day
-                and (m["closed_date"] is None or m["closed_date"] >= day)
-                and m["client_id"] in self.primary
-                and team.get(m["matter_id"])
+        open_days: dict[uuid.UUID, list[date]] = {}
+        for m in matters:
+            if m["client_id"] not in self.primary or not team.get(m["matter_id"]):
+                continue
+            matter_days = [
+                d
+                for d in days
+                if m["opened_date"] < d and (m["closed_date"] is None or m["closed_date"] >= d)
             ]
-            if not options:
-                raise ValueError(f"No open matter can carry a filed email on {day}")
+            if matter_days:
+                open_days[m["matter_id"]] = matter_days
+        options = [m for m in matters if m["matter_id"] in open_days]
+        if not options:
+            raise ValueError("No open matter can carry an earlier filed email")
+        chosen: list[tuple[date, Row]] = []
+        for _ in range(EARLIER_EMAIL_COUNT):
             matter = self.rng.choice(options)
+            chosen.append((self.rng.choice(open_days[matter["matter_id"]]), matter))
+        chosen.sort(key=lambda pair: (pair[0], pair[1]["matter_number"]))
+        for day, matter in chosen:
             filer_id = self.rng.choice(team[matter["matter_id"]])
             sent_at = local_instant(day, self.rng.randint(8, 16), self.rng.randrange(60))
             attachments: list[dict[str, Any]] = []
