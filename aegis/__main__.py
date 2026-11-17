@@ -58,6 +58,17 @@ def _migration_sample(directory: str, seed: int, with_errors: bool) -> int:
     return 0
 
 
+def _desktop(short_name: str, edition: str, open_browser: bool) -> int:
+    from aegis.desktop.launcher import run
+    from aegis.desktop.paths import LauncherError
+
+    try:
+        return run(short_name, edition, open_browser)
+    except LauncherError as exc:
+        print(f"aegis: {exc}", file=sys.stderr)
+        return 1
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m aegis", description="Aegis Practice OS server.")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -78,8 +89,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     sample.add_argument("directory", help="Folder to write the CSV files into.")
     sample.add_argument("--seed", type=int, default=2026, help="Generator seed (default 2026).")
     sample.add_argument("--with-errors", action="store_true", help="Add a few documented bad rows.")
+    desktop = commands.add_parser("desktop", help="Run the desktop app with its bundled PostgreSQL.")
+    desktop.add_argument("--short-name", default="AegisDemo", help="Folder name for the app data.")
+    desktop.add_argument("--edition", choices=("demo", "live"), default="demo", help="Edition to run.")
+    desktop.add_argument("--no-browser", action="store_true", help="Do not open the browser.")
     args = parser.parse_args(argv)
 
+    if args.command == "desktop":
+        return _desktop(args.short_name, args.edition, not args.no_browser)
     if args.command == "migration":
         return _migration_sample(args.directory, args.seed, args.with_errors)
 
