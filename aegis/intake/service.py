@@ -59,6 +59,7 @@ from aegis.models.matters import (
 )
 from aegis.models.parties import Client, ClientContact, Party
 from aegis.models.platform import Firm, User
+from aegis.models.portal import SettlementStatement
 from aegis.tenancy import firm_session
 from aegis.web.session import SessionUser
 
@@ -939,17 +940,40 @@ class SigningService:
             raise AegisError("VALUE_TOO_LONG", "The name is too long.")
         with self._open(token) as (session, request):
             self._need_open(request)
-            prospect = self._prospect(session, request)
+            if request.document_kind == "CLOSING_STATEMENT":
+                statement = self._statement(session, request)
 
-            def action() -> None:
-                request.status = "SIGNED"
-                request.method = "SIMULATED"
-                request.signer_name = name
-                request.completed_at = datetime.now(UTC)
-                prospect.status = "ENGAGED"
+                def statement_action() -> None:
+                    now = datetime.now(UTC)
+                    request.status = "SIGNED"
+                    request.method = "SIMULATED"
+                    request.signer_name = name
+                    request.completed_at = now
+                    statement.status = "SIGNED"
+                    statement.signed_at = now
 
-            _write(session, "Engagement letter signed (simulated)", action)
+                _write(session, "Closing statement signed (simulated)", statement_action)
+            else:
+                prospect = self._prospect(session, request)
+
+                def action() -> None:
+                    request.status = "SIGNED"
+                    request.method = "SIMULATED"
+                    request.signer_name = name
+                    request.completed_at = datetime.now(UTC)
+                    prospect.status = "ENGAGED"
+
+                _write(session, "Engagement letter signed (simulated)", action)
         return self.signing_request(token)
+
+    @staticmethod
+    def _statement(session: Session, request: SignatureRequest) -> SettlementStatement:
+        statement = session.execute(
+            select(SettlementStatement).where(SettlementStatement.signature_request_id == request.request_id)
+        ).scalar_one_or_none()
+        if statement is None or statement.status != "SENT":
+            raise AegisError("STATEMENT_NOT_PENDING", "This statement is no longer waiting for a signature.")
+        return statement
 
     def decline(self, token: str, reason: str) -> SigningPage:
         """Record the refusal; the prospect goes back to CLEARED or WAIVED with the reason."""
@@ -958,14 +982,25 @@ class SigningService:
             raise AegisError("REASON_REQUIRED", "Say why the letter is being declined.")
         with self._open(token) as (session, request):
             self._need_open(request)
-            prospect = self._prospect(session, request)
+            if request.document_kind == "CLOSING_STATEMENT":
+                # The statement stays SENT (no move back to DRAFT); staff can void it and prepare a new one.
+                self._statement(session, request)
 
-            def action() -> None:
-                request.status = "DECLINED"
-                request.decline_reason = cleaned
-                request.completed_at = datetime.now(UTC)
-                prospect.declined_reason = cleaned
-                prospect.status = _restored_status(session, prospect.prospect_id)
+                def statement_action() -> None:
+                    request.status = "DECLINED"
+                    request.decline_reason = cleaned
+                    request.completed_at = datetime.now(UTC)
 
-            _write(session, "Engagement letter declined (simulated)", action)
+                _write(session, "Closing statement declined (simulated)", statement_action)
+            else:
+                prospect = self._prospect(session, request)
+
+                def action() -> None:
+                    request.status = "DECLINED"
+                    request.decline_reason = cleaned
+                    request.completed_at = datetime.now(UTC)
+                    prospect.declined_reason = cleaned
+                    prospect.status = _restored_status(session, prospect.prospect_id)
+
+                _write(session, "Engagement letter declined (simulated)", action)
         return self.signing_request(token)

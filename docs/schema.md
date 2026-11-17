@@ -816,6 +816,16 @@ nothing for a request without a line, or whose status is not `PENDING` or `APPRO
 
 The guard locks the line row, so concurrent requests cannot both fit under the limit.
 
+### aegis_trust_request_for_line (migration 0017)
+
+`aegis_trust_request_for_line(line_id, bank_account_id, amount, memo)` returns the request id. It is
+`SECURITY DEFINER` and executable by `aegis_app`. It loads the line and its statement; if the
+statement is not `SIGNED` (or the line is not in this firm) it raises `SETTLEMENT_NOT_SIGNED`. It
+then calls `aegis_trust_request` for the statement's matter with entry type `DISBURSEMENT` and the
+line's payee, and sets `settlement_line_id` on the new request in the same call, so the guard above
+also checks requests that post at once (below the approval threshold). A refused payout
+(`SETTLEMENT_LINE_EXCEEDED`, `TRUST_OVERDRAFT`, `FUNDS_NOT_CLEARED` and so on) leaves nothing posted.
+
 ## Row-level security
 
 Every table except `firms` has `firm_id`, and row-level security is on for all of them. The
