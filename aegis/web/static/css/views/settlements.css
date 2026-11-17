@@ -1,0 +1,144 @@
+/* Trust → Settlements: closing statements, the draft form and payouts. Builds on trust.css; colours
+   come from tokens.css. */
+
+.stl__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.stl__head h2 {
+  margin: 0;
+}
+
+.stl__head h2:focus {
+  outline: none;
+}
+
+.stl__head h2:focus-visible,
+.stl__row:focus-visible,
+.stl .button:focus-visible,
+.stl .input:focus-visible,
+.stl input[type='radio']:focus-visible,
+.stl__dialog .button:focus-visible,
+.stl__dialog .input:focus-visible {
+  outline: var(--focus-ring-width) solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.stl__pill {
+  white-space: nowrap;
+}
+
+.stl__facts {
+  margin-bottom: 12px;
+}
+
+.stl__net,
+.stl__line--net td {
+  font-weight: 600;
+}
+
+.stl__net--negative,
+.stl__net--negative strong {
+  color: var(--color-crimson, #9b1c1c);
+}
+
+.stl__signing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.stl__signing p {
+  margin: 0;
+}
+
+.stl__draft {
+  display: grid;
+  gap: 12px;
+  max-width: 960px;
+}
+
+.stl__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.stl__field[hidden] {
+  display: none;
+}
+
+.stl__hint {
+  font-size: 0.875em;
+}
+
+.stl__static {
+  margin: 0;
+  font-weight: 600;
+}
+
+.stl__fieldset {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 12px;
+  border: var(--hairline) solid var(--color-line);
+  border-radius: var(--radius);
+}
+
+.stl__fieldset legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+.stl__radios {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.stl__radio {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stl__payees .input {
+  width: 100%;
+  min-width: 8em;
+}
+
+.stl__payees .stl__amount {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.stl__add {
+  margin-top: 4px;
+}
+
+.stl__preview h3 {
+  margin: 0 0 8px;
+}
+
+.stl__problems {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.stl__problems:empty {
+  display: none;
+}
+
+.stl__form {
+  display: grid;
+  gap: 10px;
+  min-width: min(420px, 90vw);
+}
