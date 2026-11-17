@@ -126,7 +126,7 @@ def test_upgrade_downgrade_upgrade(pg_admin_url: str) -> None:
                     ).scalar_one()
                     assert present is not None
                     head = connection.execute(text("SELECT version_num FROM alembic_version")).scalar_one()
-                    assert head == "0016_portal_settlements"
+                    assert head == "0017_settlement_payouts"
                     can_delete = connection.execute(
                         text("SELECT has_table_privilege('aegis_app', 'calendar_events', 'DELETE')")
                     ).scalar_one()
