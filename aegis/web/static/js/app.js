@@ -10,6 +10,23 @@ import { debounce, h, toast } from './ui.js';
 // Each section is shown when the user holds any one of its permissions.
 export const SECTIONS = [
   {
+    id: 'dashboard',
+    label: 'Dashboard',
+    anyOf: [
+      'record_time',
+      'view_all_matters',
+      'view_firm_financials',
+      'view_trust',
+      'review_prebills',
+      'manage_conflicts',
+      'record_payments',
+    ],
+    contains:
+      'The firm at a glance: receivables, unbilled time, trust, the bill run, deadlines, conflicts ' +
+      'and portal activity.',
+    arrives: 'Available now',
+  },
+  {
     id: 'my-day',
     label: 'My day',
     anyOf: ['record_time'],
