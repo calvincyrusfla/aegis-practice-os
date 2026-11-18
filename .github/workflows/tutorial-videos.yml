@@ -1,0 +1,137 @@
+name: Tutorial videos
+
+on:
+  workflow_dispatch:
+    inputs:
+      roles:
+        description: Comma-separated video script ids (tools/videos/scripts/<id>.mjs)
+        required: false
+        default: associate
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    env:
+      AEGIS_EDITION: demo
+      AEGIS_DATABASE_URL: postgresql+psycopg://aegis:aegis@localhost:5432/aegis
+      PGPASSWORD: aegis
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: aegis
+          POSTGRES_PASSWORD: aegis
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aegis"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            tools/videos/requirements.txt
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tools/videos/package-lock.json
+
+      - name: Cache voice model
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/aegis-videos
+          key: aegis-videos-voice-${{ hashFiles('tools/videos/tts.py') }}
+          restore-keys: |
+            aegis-videos-voice-
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r tools/videos/requirements.txt
+
+      - name: Install Node dependencies and Chromium
+        working-directory: tools/videos
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+
+      - name: Create demo database
+        run: |
+          psql -h localhost -U aegis -d postgres -c "CREATE DATABASE aegis OWNER aegis"
+
+      - name: Reset demo data and start server
+        run: |
+          python -m aegis demo reset --seed 2026 --anchor 2026-11-17
+          mkdir -p dist/videos
+          nohup python -m aegis serve --port 8711 > dist/server.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8711/health > /dev/null 2>&1; then
+              echo "Server is healthy"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Server did not become healthy"
+          cat dist/server.log
+          exit 1
+
+      - name: Render videos
+        env:
+          ROLES: ${{ inputs.roles }}
+        run: |
+          first=1
+          IFS=',' read -ra ROLE_LIST <<< "$ROLES"
+          for raw in "${ROLE_LIST[@]}"; do
+            role="$(echo "$raw" | tr -d '[:space:]')"
+            [ -z "$role" ] && continue
+            if [ ! -f "tools/videos/scripts/${role}.mjs" ]; then
+              echo "Unknown role script: ${role}"
+              exit 1
+            fi
+            if [ "$first" != "1" ]; then
+              python -m aegis demo reset --seed 2026 --anchor 2026-11-17
+            fi
+            first=0
+            echo "Rendering ${role}"
+            node tools/videos/render.mjs \
+              --script "tools/videos/scripts/${role}.mjs" \
+              --base http://127.0.0.1:8711 \
+              --out dist/videos
+          done
+
+      - name: Show server log on failure
+        if: failure()
+        run: cat dist/server.log || true
+
+      - name: Upload videos
+        uses: actions/upload-artifact@v4
+        with:
+          name: tutorial-videos
+          path: dist/videos/**
+          retention-days: 30
+          if-no-files-found: error
