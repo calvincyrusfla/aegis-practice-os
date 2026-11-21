@@ -44,10 +44,11 @@ def list_invoices(
     from_date: Annotated[date | None, Query(alias="from")] = None,
     to_date: Annotated[date | None, Query(alias="to")] = None,
     q: str | None = None,
+    ebilling: str | None = None,
     page: int = 1,
     page_size: int = 50,
 ) -> dict[str, Any]:
-    filters = InvoiceFilters(status, client_id, matter_id, from_date, to_date, q)
+    filters = InvoiceFilters(status, client_id, matter_id, from_date, to_date, q, ebilling)
     return _service(session, user).list_invoices(filters, page, page_size)
 
 

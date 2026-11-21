@@ -20,6 +20,7 @@ from aegis.auth.permissions import Permission, require_matter_access, visible_ma
 from aegis.core.money import to_money
 from aegis.errors import AegisError, NotFound, PermissionDenied, from_db_message
 from aegis.models.billing import INVOICE_STATUS, SENT_VIA, Invoice, InvoiceLine
+from aegis.models.ebilling import EbillingSubmission
 from aegis.models.matters import Matter, MatterTeamMember
 from aegis.models.parties import Client
 from aegis.models.platform import Firm
@@ -51,6 +52,7 @@ class InvoiceFilters:
         from_date: date | None = None,
         to_date: date | None = None,
         q: str | None = None,
+        ebilling_status: str | None = None,
     ) -> None:
         self.status = status
         self.client_id = client_id
@@ -58,6 +60,22 @@ class InvoiceFilters:
         self.from_date = from_date
         self.to_date = to_date
         self.q = q
+        self.ebilling_status = ebilling_status
+
+
+EBILLING_FILTERS = ("rejected", "accepted", "none")
+
+
+def _latest_ebilling_status() -> Any:
+    """The status of the invoice's latest e-billing submission (null when it has none), in SQL."""
+    return (
+        select(EbillingSubmission.status)
+        .where(EbillingSubmission.invoice_id == Invoice.invoice_id)
+        .order_by(EbillingSubmission.submitted_at.desc(), EbillingSubmission.submission_id.desc())
+        .limit(1)
+        .correlate(Invoice)
+        .scalar_subquery()
+    )
 
 
 def _money(value: Decimal | None) -> str:
@@ -134,6 +152,7 @@ class InvoiceService:
                 Matter.title.label("matter_title"),
                 func.coalesce(Client.display_name, Client.legal_name).label("bill_to_name"),
                 original.invoice_number.label("credit_of_invoice_number"),
+                _latest_ebilling_status().label("ebilling_status"),
             )
             .join(Matter, Matter.matter_id == Invoice.matter_id)
             .join(Client, Client.client_id == Invoice.bill_to_client_id)
@@ -164,6 +183,7 @@ class InvoiceService:
             "sent_via": i.sent_via,
             "credit_of_invoice_number": row.credit_of_invoice_number,
             "ledes_format": i.ledes_format,
+            "ebilling_status": row.ebilling_status,
         }
 
     def _summary(self, invoice_id: UUID) -> dict[str, Any]:
@@ -190,6 +210,9 @@ class InvoiceService:
             raise AegisError("INVALID_STATUS", "The status must be DRAFT, ISSUED, SENT or VOID.")
         if f.from_date is not None and f.to_date is not None and f.to_date < f.from_date:
             raise AegisError("INVALID_RANGE", "The end date is before the start date. Swap the dates.")
+        ebilling = (f.ebilling_status or "").strip().lower() or None
+        if ebilling is not None and ebilling not in EBILLING_FILTERS:
+            raise AegisError("INVALID_EBILLING", "The e-billing filter must be rejected, accepted or none.")
         conditions: list[Any] = [visible_matters_clause(self.user.user_id)]
         if not self._can(Permission.view_firm_financials):
             conditions.append(self._team_clause())
@@ -203,6 +226,10 @@ class InvoiceService:
             conditions.append(Invoice.invoice_date >= f.from_date)
         if f.to_date is not None:
             conditions.append(Invoice.invoice_date <= f.to_date)
+        if ebilling == "none":
+            conditions.append(_latest_ebilling_status().is_(None))
+        elif ebilling is not None:
+            conditions.append(_latest_ebilling_status() == ebilling.upper())
         term = (f.q or "").strip()
         if term:
             pattern = _like(term)

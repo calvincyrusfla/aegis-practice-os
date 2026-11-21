@@ -243,6 +243,38 @@ def test_timekeeper_sees_only_own_matters(
     assert sign_in("Hannah Kerr").get(f"{BASE}/{world['hidden']}").status_code == 200
 
 
+def test_ebilling_filter_and_status(world: dict[str, Any], sign_in: Callable[[str], TestClient]) -> None:
+    kerr = sign_in("Hannah Kerr")
+    with world["engine"].connect() as conn:
+        s8 = str(
+            conn.execute(
+                text("SELECT invoice_id FROM ebilling_submissions WHERE status = 'REJECTED'")
+            ).scalar_one()
+        )
+    # The demo S8 Harborline invoice (docs/demo-edition.md section 8) is the only rejected one.
+    rejected = kerr.get(BASE, params={"ebilling": "rejected"})
+    assert _ids(rejected) == {s8}
+    row = rejected.json()["invoices"][0]
+    assert row["ebilling_status"] == "REJECTED" and "Harborline" in row["bill_to_name"]
+    assert rejected.json()["total_count"] == 1
+
+    accepted = kerr.get(BASE, params={"ebilling": "accepted", "page_size": 200}).json()
+    assert accepted["total_count"] >= 1 and accepted["invoices"]
+    assert {i["ebilling_status"] for i in accepted["invoices"]} == {"ACCEPTED"}
+    assert s8 not in {i["invoice_id"] for i in accepted["invoices"]}
+
+    december = {"from": "2026-12-01", "to": "2026-12-31"}
+    none = kerr.get(BASE, params={"ebilling": "none", **december})
+    assert {world["sent"], world["issued"], world["hidden"]} <= _ids(none)
+    assert all(i["ebilling_status"] is None for i in none.json()["invoices"])
+    # Other filters still apply alongside it.
+    assert _ids(kerr.get(BASE, params={"ebilling": "rejected", **december})) == set()
+    assert _ids(kerr.get(BASE, params={"ebilling": "none", "status": "SENT", **december})) == {world["sent"]}
+    assert kerr.get(BASE, params={"ebilling": "maybe"}).json()["code"] == "INVALID_EBILLING"
+    everything = kerr.get(BASE).json()["invoices"]
+    assert all("ebilling_status" in i for i in everything)
+
+
 def test_detail_with_lines_and_credits(world: dict[str, Any], sign_in: Callable[[str], TestClient]) -> None:
     kerr = sign_in("Hannah Kerr")
     detail = kerr.get(f"{BASE}/{world['issued']}").json()

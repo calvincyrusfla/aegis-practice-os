@@ -15,6 +15,9 @@ import {
   remainingCredit,
   pageInfo,
   pageCount,
+  EBILLING_REJECTED_LABEL,
+  withEbillingFilter,
+  ebillingPill,
 } from './invoices-model.js';
 
 const STATUS_OPTIONS = [
@@ -32,7 +35,7 @@ function pillClass(invoice) {
 export function renderInvoicesPanel(container, ctx, { focusInvoiceId = null } = {}) {
   ensureStylesheet('/css/views/invoices.css');
   const permissions = ctx.me?.permissions ?? [];
-  const state = { filters: { status: '', from: '', to: '', q: '' }, page: 1, data: null, selectedId: null, detail: null };
+  const state = { filters: { status: '', from: '', to: '', q: '', ebilling: '' }, page: 1, data: null, selectedId: null, detail: null };
 
   const listBody = h('tbody');
   const pager = h('div', { class: 'invoices__pager' });
@@ -90,7 +93,7 @@ export function renderInvoicesPanel(container, ctx, { focusInvoiceId = null } = 
           h('td', null, inv.matter_number + ' ' + inv.matter_title),
           h('td', { class: 'invoices__num' }, inv.split_percent + '%'),
           h('td', { class: 'invoices__num invoices__money' }, formatMoney(inv.total)),
-          h('td', null, h('span', { class: pillClass(inv) }, statusLabel(inv))),
+          h('td', null, h('span', { class: pillClass(inv) }, statusLabel(inv)), ebillingPillNode(inv)),
         ),
       ),
     );
@@ -101,6 +104,11 @@ export function renderInvoicesPanel(container, ctx, { focusInvoiceId = null } = 
       h('button', { type: 'button', class: 'button', disabled: state.page <= 1, onclick: () => goPage(state.page - 1) }, 'Previous'),
       h('button', { type: 'button', class: 'button', disabled: state.page >= pages, onclick: () => goPage(state.page + 1) }, 'Next'),
     );
+  }
+
+  function ebillingPillNode(inv) {
+    const pill = ebillingPill(inv);
+    return pill ? [' ', h('span', { class: pill.className }, pill.label)] : null;
   }
 
   function goPage(page) {
@@ -353,6 +361,16 @@ export function renderInvoicesPanel(container, ctx, { focusInvoiceId = null } = 
     },
   });
 
+  const rejectedBox = h('input', {
+    type: 'checkbox',
+    id: 'invoices-ebilling-rejected',
+    onchange: (event) => {
+      state.filters = withEbillingFilter(state.filters, event.target.checked);
+      state.page = 1;
+      loadList();
+    },
+  });
+
   const filterBar = h(
     'div',
     { class: 'invoices__filters', role: 'search' },
@@ -360,6 +378,7 @@ export function renderInvoicesPanel(container, ctx, { focusInvoiceId = null } = 
     field('From', dateInput('from')),
     field('To', dateInput('to')),
     field('Search', searchInput),
+    h('label', { class: 'invoices__field invoices__check', for: 'invoices-ebilling-rejected' }, rejectedBox, ' ' + EBILLING_REJECTED_LABEL),
   );
 
   const table = h(
