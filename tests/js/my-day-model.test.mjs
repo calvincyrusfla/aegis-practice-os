@@ -9,6 +9,9 @@ import {
   isoDate,
   shiftDate,
   weekDaysOf,
+  dueLabel,
+  sortDeadlines,
+  myDayDeadlines,
 } from '../../aegis/web/static/js/time/my-day-model.js';
 
 test('greeting by hour', () => {
@@ -88,4 +91,33 @@ test('date helpers', () => {
   ]);
   assert.equal(weekDaysOf('2026-11-15')[0], '2026-11-09'); // Sunday
   assert.equal(weekDaysOf('2026-11-09')[0], '2026-11-09'); // Monday
+});
+
+test('dueLabel is relative to firm today and never null', () => {
+  assert.equal(dueLabel('2026-11-21', '2026-11-21'), 'Today');
+  assert.equal(dueLabel('2026-11-22', '2026-11-21'), 'Tomorrow');
+  assert.equal(dueLabel('2026-11-20', '2026-11-21'), 'Yesterday');
+  assert.equal(dueLabel('2026-11-23', '2026-11-21'), 'Mon 23 Nov');
+  assert.equal(dueLabel(null, '2026-11-21'), 'No date');
+  assert.equal(dueLabel('null', '2026-11-21'), 'No date');
+});
+
+test('sortDeadlines orders by date and drops closed ones', () => {
+  const out = sortDeadlines([
+    { title: 'b', due_date: '2026-11-25', status: 'OPEN' },
+    { title: 'a', due_date: '2026-11-23' },
+    { title: 'c', due_date: '2026-11-22', status: 'COMPLETE' },
+    null,
+  ]);
+  assert.deepEqual(out.map((d) => d.title), ['a', 'b']);
+});
+
+test('myDayDeadlines puts overdue first and limits rows', () => {
+  const overdue = [1, 2, 3, 4].map((i) => ({ deadline_id: 'o' + i, title: 'o' + i, due_date: '2026-11-1' + i }));
+  const upcoming = [1, 2, 3, 4, 5, 6, 7].map((i) => ({ deadline_id: 'u' + i, title: 'u' + i, due_date: '2026-11-2' + i }));
+  const out = myDayDeadlines(upcoming, overdue);
+  assert.equal(out.length, 6);
+  assert.deepEqual(out.slice(0, 3).map((d) => d.deadline_id), ['o1', 'o2', 'o3']);
+  assert.equal(out[3].deadline_id, 'u1');
+  assert.deepEqual(myDayDeadlines([], null), []);
 });

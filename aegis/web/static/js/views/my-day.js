@@ -11,7 +11,10 @@ import {
   weekBars,
   weekDaysOf,
   yesterdayDrafts,
+  dueLabel,
+  myDayDeadlines,
 } from '../time/my-day-model.js';
+import { verificationBadge, text } from '../dashboard/dashboard-model.js';
 
 let mounted = false;
 
@@ -218,8 +221,53 @@ export async function render(container, ctx) {
     ),
   );
 
+  // Deadlines are optional here: a failure shows the empty state rather than hiding My day.
+  let upcomingDeadlines = [];
+  let overdueDeadlines = [];
+  try {
+    const base = '/api/deadlines?assigned_to=me&status=OPEN';
+    const [soon, late] = await Promise.all([
+      get(base + '&from=' + today + '&to=' + shiftDate(today, 7)),
+      get(base + '&to=' + yesterday),
+    ]);
+    upcomingDeadlines = Array.isArray(soon) ? soon : [];
+    overdueDeadlines = Array.isArray(late) ? late : [];
+  } catch (error) {
+    upcomingDeadlines = [];
+    overdueDeadlines = [];
+  }
+  if (!mounted) return;
+
+  const deadlineRows = myDayDeadlines(upcomingDeadlines, overdueDeadlines, 6, 3);
+  const deadlineList = h('ul', { class: 'my-day__matters' });
+  for (const d of deadlineRows) {
+    const badge = verificationBadge(d.verification_status);
+    const overdue = typeof d.due_date === 'string' && d.due_date < today;
+    deadlineList.append(
+      h(
+        'li',
+        {},
+        h(
+          'span',
+          {},
+          h('span', { class: 'my-day__num' }, dueLabel(d.due_date, today)),
+          overdue ? h('span', { class: 'pill pill--critical' }, 'Overdue') : null,
+          ' ' + text(d.title, '(untitled deadline)'),
+          d.matter_number ? h('span', { class: 'muted' }, ' · ' + text(d.matter_number)) : null,
+        ),
+        h('span', { class: 'pill pill--' + badge.tone }, badge.label),
+      ),
+    );
+  }
+  const viewAll = h('a', { href: '#/calendar/deadlines' }, 'View all');
   sections.push(
-    h('section', { class: 'card' }, h('h2', {}, 'Deadlines'), h('p', { class: 'muted' }, 'Deadlines arrive with the deadlines batch.')),
+    h(
+      'section',
+      { class: 'card' },
+      h('h2', {}, 'Deadlines'),
+      deadlineRows.length === 0 ? h('p', { class: 'muted' }, 'No deadlines in the next 7 days.') : deadlineList,
+      viewAll,
+    ),
   );
 
   container.replaceChildren(...sections);
