@@ -15,7 +15,7 @@ const STATUS_LABELS = { DRAFT: 'Draft', ISSUED: 'Issued', SENT: 'Sent', VOID: 'V
 export function buildQuery(filters = {}, page = 1, pageSize = PAGE_SIZE) {
   const params = new URLSearchParams();
   const f = filters ?? {};
-  for (const key of ['status', 'client_id', 'matter_id', 'from', 'to', 'q']) {
+  for (const key of ['status', 'client_id', 'matter_id', 'from', 'to', 'q', 'ebilling']) {
     const value = String(f[key] ?? '').trim();
     if (value) params.set(key, value);
   }
@@ -29,6 +29,30 @@ export function buildQuery(filters = {}, page = 1, pageSize = PAGE_SIZE) {
 export function statusLabel(invoice) {
   if (invoice && invoice.credit_of_invoice_number) return 'Credit memo';
   return STATUS_LABELS[invoice?.status] ?? String(invoice?.status ?? '');
+}
+
+export const EBILLING_REJECTED_LABEL = 'Rejected by e-billing only';
+
+/** The `ebilling` filter value for the 'Rejected by e-billing only' checkbox: 'rejected' or ''. */
+export function ebillingFilter(checked) {
+  return checked ? 'rejected' : '';
+}
+
+/** The filters after the checkbox changes: ebilling set or cleared, other filters kept. */
+export function withEbillingFilter(filters, checked) {
+  return { ...(filters ?? {}), ebilling: ebillingFilter(checked) };
+}
+
+/** Pill for the latest e-billing result of a listed invoice: {label, className}, or null for none. */
+export function ebillingPill(invoice) {
+  const status = invoice?.ebilling_status;
+  if (status === 'REJECTED') {
+    return { label: 'E-billing rejected', className: 'invoices__pill invoices__pill--ebilling-rejected' };
+  }
+  if (status === 'ACCEPTED') {
+    return { label: 'E-billing accepted', className: 'invoices__pill invoices__pill--ebilling-accepted muted' };
+  }
+  return null;
 }
 
 function holds(permissions, name) {

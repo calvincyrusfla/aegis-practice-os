@@ -42,6 +42,7 @@ them with `PERMISSION_DENIED`. An invoice the user may not see is reported as `I
 | `sent_via` | string or null | `EMAIL`, `PORTAL`, `EBILLING` or `PRINT` |
 | `credit_of_invoice_number` | string or null | Number of the original invoice, set on credit memos |
 | `ledes_format` | string | `NONE`, `LEDES_1998B` or `LEDES_1998BI` |
+| `ebilling_status` | string or null | Status of the latest e-billing submission: `SUBMITTED`, `ACCEPTED` or `REJECTED`; null when never submitted |
 
 ## Routes
 
@@ -49,11 +50,19 @@ them with `PERMISSION_DENIED`. An invoice the user may not see is reported as `I
 
 Query parameters, all optional: `status`, `client_id` (the payer), `matter_id`, `from` and `to`
 (invoice date, inclusive), `q` (case-insensitive text search on the invoice number, the payer's name and
-the matter number or title), `page` (default 1) and `page_size` (default 50, at most 200). Newest first.
+the matter number or title), `ebilling` (see below), `page` (default 1) and `page_size` (default 50, at
+most 200). Newest first.
+
+`ebilling` filters on the invoice's latest e-billing submission (the newest `ebilling_submissions` row,
+by `submitted_at`): `rejected` keeps invoices whose latest submission was rejected, `accepted` those
+whose latest was accepted, and `none` those never submitted. An invoice rejected and then accepted on
+resubmission counts as accepted. The invoices panel's "Rejected by e-billing only" checkbox sends
+`ebilling=rejected`.
 
 Response: `{"invoices": [InvoiceSummary, ...], "total_count": 120, "page": 1, "page_size": 50}`
 
-Errors: `INVALID_PAGE`, `INVALID_STATUS`, `INVALID_RANGE` (`to` before `from`).
+Errors: `INVALID_PAGE`, `INVALID_STATUS`, `INVALID_RANGE` (`to` before `from`), `INVALID_EBILLING`
+(`ebilling` not `rejected`, `accepted` or `none`).
 
 ### `GET /api/billing/invoices/{invoice_id}`
 

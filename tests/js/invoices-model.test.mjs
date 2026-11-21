@@ -12,7 +12,44 @@ import {
   remainingCredit,
   pageInfo,
   pageCount,
+  EBILLING_REJECTED_LABEL,
+  ebillingFilter,
+  withEbillingFilter,
+  ebillingPill,
 } from '../../aegis/web/static/js/billing/invoices-model.js';
+
+test('buildQuery passes the ebilling filter', () => {
+  assert.equal(new URLSearchParams(buildQuery({ ebilling: 'rejected' }, 1)).get('ebilling'), 'rejected');
+  assert.equal(new URLSearchParams(buildQuery({ ebilling: '' }, 1)).has('ebilling'), false);
+});
+
+test('the rejected checkbox maps to ebilling=rejected and keeps other filters', () => {
+  assert.equal(EBILLING_REJECTED_LABEL, 'Rejected by e-billing only');
+  assert.equal(ebillingFilter(true), 'rejected');
+  assert.equal(ebillingFilter(false), '');
+  const on = withEbillingFilter({ status: 'SENT', q: 'acme', ebilling: '' }, true);
+  assert.deepEqual(on, { status: 'SENT', q: 'acme', ebilling: 'rejected' });
+  const q = new URLSearchParams(buildQuery(on, 1));
+  assert.equal(q.get('ebilling'), 'rejected');
+  assert.equal(q.get('status'), 'SENT');
+  assert.equal(q.get('page'), '1');
+  const off = withEbillingFilter(on, false);
+  assert.equal(new URLSearchParams(buildQuery(off, 1)).has('ebilling'), false);
+  assert.equal(withEbillingFilter(null, true).ebilling, 'rejected');
+});
+
+test('ebillingPill labels the latest e-billing result', () => {
+  const rejected = ebillingPill({ ebilling_status: 'REJECTED' });
+  assert.equal(rejected.label, 'E-billing rejected');
+  assert.match(rejected.className, /invoices__pill--ebilling-rejected/);
+  assert.doesNotMatch(rejected.className, /muted/);
+  const accepted = ebillingPill({ ebilling_status: 'ACCEPTED' });
+  assert.equal(accepted.label, 'E-billing accepted');
+  assert.match(accepted.className, /muted/);
+  assert.equal(ebillingPill({ ebilling_status: 'SUBMITTED' }), null);
+  assert.equal(ebillingPill({ ebilling_status: null }), null);
+  assert.equal(ebillingPill(undefined), null);
+});
 
 test('buildQuery drops empty filters and adds paging', () => {
   assert.equal(buildQuery({}, 1), 'page=1&page_size=50');
