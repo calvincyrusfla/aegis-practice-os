@@ -83,6 +83,39 @@ export function shiftDate(iso, days) {
   return format(date);
 }
 
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** 'Today', 'Tomorrow', 'Yesterday' or 'Mon 23 Nov', relative to today (YYYY-MM-DD). Never 'null'. */
+export function dueLabel(dueDate, today) {
+  const due = dueDate === null || dueDate === undefined ? '' : String(dueDate).trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(due)) return 'No date';
+  if (due === today) return 'Today';
+  if (today && due === shiftDate(today, 1)) return 'Tomorrow';
+  if (today && due === shiftDate(today, -1)) return 'Yesterday';
+  const date = parse(due);
+  return DAY_NAMES[date.getUTCDay()] + ' ' + date.getUTCDate() + ' ' + MONTH_NAMES[date.getUTCMonth()];
+}
+
+/** Deadlines by due date (then title), open ones only when status is present. */
+export function sortDeadlines(items) {
+  return (items ?? [])
+    .filter((d) => d && (!d.status || d.status === 'OPEN'))
+    .sort(
+      (a, b) =>
+        String(a.due_date ?? '9999').localeCompare(String(b.due_date ?? '9999')) ||
+        String(a.title ?? '').localeCompare(String(b.title ?? '')),
+    );
+}
+
+/** Overdue rows first (at most maxOverdue), then upcoming ones, at most limit rows in all. */
+export function myDayDeadlines(upcoming, overdue, limit = 6, maxOverdue = 3) {
+  const late = sortDeadlines(overdue).slice(0, maxOverdue);
+  const next = sortDeadlines(upcoming);
+  const lateIds = new Set(late.map((d) => d.deadline_id));
+  return [...late, ...next.filter((d) => !d.deadline_id || !lateIds.has(d.deadline_id))].slice(0, limit);
+}
+
 /** The seven dates, Monday to Sunday, of the week containing iso. */
 export function weekDaysOf(iso) {
   const weekday = parse(iso).getUTCDay(); // 0 = Sunday
