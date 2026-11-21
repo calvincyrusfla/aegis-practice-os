@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from urllib.parse import quote
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi import FastAPI
@@ -85,6 +86,11 @@ def _ok(response: Any) -> Any:
 def _fails(response: Any, status: int, code: str) -> None:
     assert response.status_code == status, response.text
     assert response.json()["code"] == code
+
+
+def _firm_today() -> date:
+    """Today's date in the demo firm's zone, not the test machine's."""
+    return datetime.now(ZoneInfo("America/New_York")).date()
 
 
 def _money(value: Decimal) -> str:
@@ -184,7 +190,7 @@ def test_totals_for_one_matter_equal_the_sums_computed_here(
     unbilled_minutes = sum(r[0] for r in time_rows)
     unbilled_amount = sum((r[1] for r in time_rows), Decimal("0"))
 
-    today = date.today()
+    today = _firm_today()
     invoices = _rows(
         world,
         "SELECT i.total, i.due_date, "
@@ -345,8 +351,8 @@ def test_time_route(world: Engine, apps: tuple[SignIn, SignInAs]) -> None:
     assert all(e["status"] == "RELEASED" and e["invoice_number"] is None for e in released)
 
     window = _ok(client.get(base))["entries"]
-    cutoff = (date.today() - timedelta(days=90)).isoformat()
-    assert all(cutoff <= e["entry_date"] <= date.today().isoformat() for e in window)
+    cutoff = (_firm_today() - timedelta(days=90)).isoformat()
+    assert all(cutoff <= e["entry_date"] <= _firm_today().isoformat() for e in window)
     one_day = billed[0]["entry_date"]
     narrow = _ok(client.get(f"{base}?from={one_day}&to={one_day}"))["entries"]
     assert narrow and all(e["entry_date"] == one_day for e in narrow)
@@ -379,7 +385,7 @@ def test_invoices_route(world: Engine, apps: tuple[SignIn, SignInAs]) -> None:
             assert invoice["balance"] == "0.00"
         else:
             assert Decimal(invoice["balance"]) == total - paid - adjusted
-        late = (date.today() - date.fromisoformat(invoice["due_date"])).days
+        late = (_firm_today() - date.fromisoformat(invoice["due_date"])).days
         expected_late = max(late, 0) if Decimal(invoice["balance"]) > 0 else 0
         assert invoice["days_past_due"] == expected_late
     live = [i for i in invoices if i["status"] != "VOID"]
