@@ -19,7 +19,7 @@ import secrets
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any, TypeVar, cast
 from uuid import UUID
@@ -31,6 +31,7 @@ from sqlalchemy.orm import Session
 from aegis.audit import with_reason
 from aegis.auth.permissions import Permission, require_matter_access
 from aegis.branding.documents import document_brand
+from aegis.core.firm_time import firm_today
 from aegis.errors import AegisError, NotFound, PermissionDenied, from_db_message
 from aegis.intake.conflicts import normalize
 from aegis.intake.engagement import (
@@ -536,7 +537,7 @@ class IntakeService:
             firm_name=self.user.firm_name,
             firm_address_lines=(),
             firm_phone="",
-            letter_date=date.today(),
+            letter_date=firm_today(self.session, self.user.firm_id),
             client_name=prospect.name,
             signer_name=self._signer_name(prospect),
             client_address_lines=tuple(
@@ -725,7 +726,7 @@ class IntakeService:
                 SignatureRequest.subject_id == prospect_id, SignatureRequest.status == "SIGNED"
             )
         ).scalar_one()
-        today = date.today()
+        today = firm_today(self.session, self.user.firm_id)
         result: list[OpenedMatter] = []
 
         def action() -> None:

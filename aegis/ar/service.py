@@ -18,6 +18,7 @@ from aegis.ar.allocation import Allocation, allocate_explicit, allocate_payment,
 from aegis.audit import with_reason
 from aegis.auth.permissions import Permission, require_matter_access, visible_matters_clause
 from aegis.billing.invoices import InvoiceNotFound
+from aegis.core.firm_time import firm_today
 from aegis.core.money import to_money
 from aegis.errors import AegisError, NotFound, PermissionDenied, from_db_message
 from aegis.models.ar import (
@@ -371,7 +372,7 @@ class ARService:
     def invoice_account(self, invoice_id: UUID, as_of: date | None = None) -> InvoiceAccount:
         """Everything that changes one invoice's balance, for the invoice detail screen."""
         invoice = self._invoice(invoice_id)
-        day = as_of or date.today()
+        day = as_of or firm_today(self.session, self.user.firm_id)
         apps = [
             ApplicationLine(
                 a.application_id,

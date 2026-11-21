@@ -24,6 +24,7 @@ from sqlalchemy.orm import Session, aliased
 
 from aegis.ar.aging import days_overdue
 from aegis.auth.permissions import Permission, require_matter_access, visible_matters_clause
+from aegis.core.firm_time import firm_today
 from aegis.core.money import to_money
 from aegis.errors import AegisError, NotFound
 from aegis.models.ar import InvoiceAdjustment, PaymentApplication
@@ -179,7 +180,7 @@ class MatterQueries:
     def __init__(self, session: Session, user: SessionUser, today: date | None = None) -> None:
         self.session = session
         self.user = user
-        self.today = today or date.today()
+        self.today = today or firm_today(session, user.firm_id)
 
     # --- visibility ---
 

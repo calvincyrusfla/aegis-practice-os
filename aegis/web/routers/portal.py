@@ -20,6 +20,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from aegis.core.firm_time import firm_today
 from aegis.core.money import to_money
 from aegis.errors import AegisError, NotFound
 from aegis.models.billing import Invoice
@@ -256,7 +257,7 @@ def trust_statement(
     as_of: date | None = None,
     date_from: Annotated[date | None, Query(alias="from")] = None,
 ) -> dict[str, Any]:
-    day = as_of or date.today()
+    day = as_of or firm_today(portal.session, portal.firm_id)
     statements = portal.trust_statement(day, date_from)
     start = date_from or day.replace(day=1)
     return {

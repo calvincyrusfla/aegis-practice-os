@@ -11,7 +11,7 @@ import hashlib
 import secrets
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import TypeVar
 from uuid import UUID
@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 from aegis.audit import with_reason
 from aegis.auth.permissions import Permission, require_matter_access
 from aegis.branding.documents import document_brand
+from aegis.core.firm_time import firm_today
 from aegis.core.money import to_money
 from aegis.errors import AegisError, NotFound, PermissionDenied, from_db_message
 from aegis.models.intake import SignatureRequest
@@ -266,7 +267,7 @@ class SettlementService:
             firm_name=firm_name,
             firm_address_lines=(),
             firm_phone="",
-            statement_date=date.today(),
+            statement_date=firm_today(self.session, self.user.firm_id),
             client_name=client.display_name or client.legal_name,
             matter_number=matter.matter_number,
             matter_title=matter.title,

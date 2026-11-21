@@ -30,6 +30,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from aegis.auth.permissions import Permission
+from aegis.core.firm_time import firm_today
 from aegis.core.ids import uuid7
 from aegis.core.money import to_money
 from aegis.errors import AegisError, NotFound, PermissionDenied, from_db_message
@@ -700,7 +701,7 @@ class TimeslipsImportService:
         if as_of:
             cutover = max(as_of)
         else:
-            cutover = date.today().replace(day=1) - timedelta(days=1)
+            cutover = firm_today(self.session, self.user.firm_id).replace(day=1) - timedelta(days=1)
 
         import_id = uuid7()
         self._reason(import_id)

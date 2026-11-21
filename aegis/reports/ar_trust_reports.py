@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session, aliased
 from aegis.ar.aging import BUCKETS, OpenItem, bucket_for
 from aegis.ar.service import ARService
 from aegis.auth.permissions import Permission, require_matter_access, visible_matters_clause
+from aegis.core.firm_time import firm_today
 from aegis.core.money import to_money
 from aegis.errors import AegisError, NotFound, PermissionDenied
 from aegis.models.ar import InvoiceAdjustment, InvoiceDispute, PaymentApplication
@@ -228,7 +229,7 @@ def _next_month(value: date) -> date:
 def ar_aging(session: Session, user: SessionUser, filters: ReportFilters) -> ReportResult:
     """What clients owe, by age, as of a date. Balances count only activity dated by ``as_of``."""
     _need(user, Permission.run_reports, "run reports")
-    as_of = filters.as_of or date.today()
+    as_of = filters.as_of or firm_today(session, user.firm_id)
     filters_used = filters if filters.as_of is not None else ReportFilters(
         as_of=as_of, client_ids=filters.client_ids, matter_ids=filters.matter_ids
     )
