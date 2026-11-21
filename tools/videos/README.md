@@ -42,8 +42,8 @@ fontconfig, as the Linux and Windows release builds are).
    pip install -r tools/videos/requirements.txt
    ```
 
-   If pip cannot find a wheel for `piper-phonemize` on your Python version, use a Python 3.11
-   virtual environment for this step and point `PYTHON` at it (see below).
+   This pins `piper-tts` 1.3.0, which bundles the espeak-ng data (no `piper-phonemize`) and
+   installs on Python 3.13. To use a separate virtual environment, point `PYTHON` at it (see below).
 
 4. Render:
 

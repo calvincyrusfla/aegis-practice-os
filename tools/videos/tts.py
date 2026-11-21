@@ -18,6 +18,7 @@ import hashlib
 import importlib
 import json
 import os
+import re
 import sys
 import tempfile
 import urllib.request
@@ -134,6 +135,11 @@ def wav_seconds(path: Path) -> float:
         return handle.getnframes() / float(handle.getframerate())
 
 
+def split_sentences(text: str) -> list[str]:
+    parts = [part.strip() for part in re.split(r"(?<=[.!?])\s+", text.strip())]
+    return [part for part in parts if part]
+
+
 def synthesize(scenes: list[dict[str, str]], out_dir: Path, model: Path, config: Path) -> dict[str, float]:
     piper: Any = importlib.import_module("piper")
     voice = piper.PiperVoice.load(str(model), config_path=str(config), use_cuda=False)
@@ -141,8 +147,14 @@ def synthesize(scenes: list[dict[str, str]], out_dir: Path, model: Path, config:
     durations: dict[str, float] = {}
     for scene in scenes:
         target = out_dir / f"{scene['id']}.wav"
+        sentences = split_sentences(scene["narration"])
+        rate = int(voice.config.sample_rate)
+        silence = b"\x00\x00" * round(SENTENCE_PAUSE_SECONDS * rate)
         with wave.open(str(target), "wb") as wav_file:
-            voice.synthesize(scene["narration"], wav_file, sentence_silence=SENTENCE_PAUSE_SECONDS)
+            for position, sentence in enumerate(sentences):
+                if position:
+                    wav_file.writeframes(silence)
+                voice.synthesize_wav(sentence, wav_file, set_wav_format=position == 0)
         with wave.open(str(target), "rb") as check:
             if check.getframerate() != SAMPLE_RATE or check.getnchannels() != 1:
                 raise TtsError(f"{target} is not {SAMPLE_RATE} Hz mono")
