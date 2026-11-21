@@ -157,8 +157,9 @@ export default {
       chapter: 'Guideline flags',
       narration:
         'Look at the Guideline flags tile and at the drafts below it. Many clients have billing ' +
-        'guidelines, and Aegis checks every draft against them. A flag might say the entry lumps several ' +
-        'tasks together, which is called block billing, or that a task code is missing. Most flags are ' +
+        'guidelines, and Aegis checks every draft against them. A flag would say, for example, that the ' +
+        'entry lumps several tasks together, which is called block billing, or that a task code is ' +
+        'missing. Today your drafts are clean, so the tile reads No flags. Most flags are ' +
         'reminders to fix before release. A blocking flag stops the entry until you fix it or give a ' +
         'reason. Catching it here means the partner and the client never have to.',
       actions: [
@@ -217,18 +218,18 @@ export default {
       id: 'matters',
       chapter: 'The matter page',
       narration:
-        'Now open Matters and tick Mine, so you only see the matters you work on. The Next deadline ' +
-        'column shows today’s response. Open that matter. The Time tab lists the matter’s entries, ' +
+        'Now open Matters. As an associate you already see only the matters you work on, so there is ' +
+        'nothing to filter. Type a word from the client’s name into the Search box, such as Brightwell, ' +
+        'and open that matter. The Time tab lists the matter’s entries, ' +
         'including any time you released on it, with the timekeeper, the minutes and the status. The ' +
         'Deadlines tab shows every deadline on the matter, with its verification. Everyone on the team ' +
         'sees the same page, so nobody has to ask where things stand.',
       actions: [
         { do: 'goto', hash: '#/matters' },
         { do: 'wait', ms: 1500 },
-        { do: 'click', role: 'checkbox', name: 'Mine' },
+        { do: 'type', label: 'Search', text: 'Brightwell' },
         { do: 'wait', ms: 1800 },
-        { do: 'highlight', text: 'Response to motion to compel due', ms: 2000 },
-        { do: 'click', selector: 'tr:has-text("Response to motion to compel due") a.matters__mono' },
+        { do: 'click', selector: 'tr:has-text("Brightwell") a.matters__mono' },
         { do: 'wait', ms: 1800 },
         { do: 'click', role: 'tab', name: 'Time' },
         { do: 'wait', ms: 1500 },
@@ -253,7 +254,7 @@ export default {
         { do: 'wait', ms: 500 },
         { do: 'press', key: 'Enter' },
         { do: 'wait', ms: 1800 },
-        { do: 'highlight', selector: '.my-day__timer', ms: 2600 },
+        { do: 'highlight', selector: '.my-day__head', ms: 2600 },
       ],
     },
     {
