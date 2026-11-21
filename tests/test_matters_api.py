@@ -386,8 +386,9 @@ def test_time_route(world: Engine, apps: tuple[SignIn, SignInAs]) -> None:
     assert all(e["status"] == "RELEASED" and e["invoice_number"] is None for e in released)
 
     window = _ok(client.get(base))["entries"]
-    cutoff = (date.today() - timedelta(days=90)).isoformat()
-    assert all(cutoff <= e["entry_date"] <= date.today().isoformat() for e in window)
+    firm_day = firm_today_for(world)
+    cutoff = (firm_day - timedelta(days=90)).isoformat()
+    assert all(cutoff <= e["entry_date"] <= firm_day.isoformat() for e in window)
     one_day = billed[0]["entry_date"]
     narrow = _ok(client.get(f"{base}?from={one_day}&to={one_day}"))["entries"]
     assert narrow and all(e["entry_date"] == one_day for e in narrow)
@@ -420,7 +421,7 @@ def test_invoices_route(world: Engine, apps: tuple[SignIn, SignInAs]) -> None:
             assert invoice["balance"] == "0.00"
         else:
             assert Decimal(invoice["balance"]) == total - paid - adjusted
-        late = (date.today() - date.fromisoformat(invoice["due_date"])).days
+        late = (firm_today_for(world) - date.fromisoformat(invoice["due_date"])).days
         expected_late = max(late, 0) if Decimal(invoice["balance"]) > 0 else 0
         assert invoice["days_past_due"] == expected_late
     live = [i for i in invoices if i["status"] != "VOID"]
