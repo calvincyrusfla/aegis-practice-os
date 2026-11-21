@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from urllib.parse import quote
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi import FastAPI
@@ -16,7 +17,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, event, text
 
 from aegis.config import Settings
+from aegis.core.firm_time import firm_today
 from aegis.demo.generate import generate
+from aegis.matters import queries as matters_queries
 from aegis.web import auth_routes
 from aegis.web.routers import matters as matters_router
 from tests.test_invoices import ANCHOR, SECRET, _fresh_engine
@@ -89,6 +92,12 @@ def _fails(response: Any, status: int, code: str) -> None:
 
 def _money(value: Decimal) -> str:
     return format(value.quantize(Decimal("0.01")), "f")
+
+
+def firm_today_for(world: Engine) -> date:
+    """The firm's calendar day, the way the server reads it."""
+    zone = _scalar(world, "SELECT timezone FROM firms LIMIT 1")
+    return datetime.now(ZoneInfo(zone)).date()
 
 
 def _get_all(client: TestClient, query: str = "") -> list[dict[str, Any]]:
@@ -184,7 +193,7 @@ def test_totals_for_one_matter_equal_the_sums_computed_here(
     unbilled_minutes = sum(r[0] for r in time_rows)
     unbilled_amount = sum((r[1] for r in time_rows), Decimal("0"))
 
-    today = date.today()
+    today = firm_today_for(world)
     invoices = _rows(
         world,
         "SELECT i.total, i.due_date, "
@@ -253,6 +262,38 @@ def test_totals_for_one_matter_equal_the_sums_computed_here(
         "SELECT count(*) FROM settlement_statements WHERE matter_id = :m AND status <> 'VOID'",
         m=matter_id,
     )
+
+
+def test_next_deadline_due_on_the_firms_today_shows_when_utc_is_already_tomorrow(
+    world: Engine, apps: tuple[SignIn, SignInAs], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 2026-11-21 02:00 UTC is still 2026-11-20 in New York: a deadline due the 20th is still ahead.
+    instant = datetime(2026, 11, 21, 2, 0, tzinfo=UTC)
+    monkeypatch.setattr(
+        matters_queries, "firm_today", lambda session, firm_id: firm_today(session, firm_id, now=instant)
+    )
+    assert _scalar(world, "SELECT timezone FROM firms LIMIT 1") == "America/New_York"
+    title = "000 Firm-day filing"
+    with world.begin() as conn:
+        matter_id = conn.execute(
+            text(
+                "INSERT INTO deadlines (firm_id, matter_id, title, due_date, source, calculated_by) "
+                "SELECT m.firm_id, m.matter_id, :t, DATE '2026-11-20', 'MANUAL', u.user_id "
+                "FROM matters m, users u WHERE u.full_name = 'Eleanor Vance' "
+                "AND m.status <> 'CLOSED' ORDER BY m.matter_number LIMIT 1 RETURNING matter_id"
+            ),
+            {"t": title},
+        ).scalar_one()
+    try:
+        client = apps[0]("MANAGING_PARTNER")
+        detail = _ok(client.get(f"/api/matters/{matter_id}"))
+        assert detail["next_deadline_date"] == "2026-11-20"
+        assert detail["next_deadline_title"] == title
+        row = next(m for m in _get_all(client) if m["matter_id"] == str(matter_id))
+        assert row["next_deadline_date"] == "2026-11-20"
+    finally:
+        with world.begin() as conn:
+            conn.execute(text("DELETE FROM deadlines WHERE title = :t"), {"t": title})
 
 
 def test_time_on_a_contingency_matter_is_tracked_not_unbilled(

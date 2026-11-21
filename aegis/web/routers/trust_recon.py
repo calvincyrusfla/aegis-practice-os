@@ -20,6 +20,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from aegis.auth.permissions import Permission
+from aegis.core.firm_time import firm_today
 from aegis.core.money import to_money
 from aegis.errors import AegisError, NotFound, PermissionDenied
 from aegis.models.matters import Matter
@@ -226,7 +227,7 @@ def reconciliation_status(
             "Ask a managing partner to change your role.",
         )
     service = TrustReconciliationService(session, user)
-    day = as_of or date.today()
+    day = as_of or firm_today(session, user.firm_id)
     months = service.status_by_month(day)
     accounts = session.execute(
         select(BankAccount.bank_account_id, BankAccount.display_name)

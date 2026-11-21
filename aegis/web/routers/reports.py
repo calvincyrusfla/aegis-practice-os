@@ -93,6 +93,7 @@ def _run(spec: ReportSpec, session: DbSession, user: CurrentUser, filters: Repor
 
 def _download(result: ReportResult, content: bytes | str, media_type: str, extension: str) -> Response:
     body = content.encode("utf-8") if isinstance(content, str) else content
+    # The server date here is purely a download file name; no report figure or business date uses it.
     filename = f"{result.key}-{date.today().isoformat()}.{extension}"
     return Response(
         content=body,

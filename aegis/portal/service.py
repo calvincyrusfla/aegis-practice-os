@@ -27,6 +27,7 @@ from aegis.ar.aging import days_overdue
 from aegis.audit import with_reason
 from aegis.auth.permissions import Permission
 from aegis.billing.invoice_documents import InvoiceNotFound, pdf_bytes
+from aegis.core.firm_time import firm_today
 from aegis.core.money import format_usd, to_money
 from aegis.errors import AegisError, NotFound, PermissionDenied, from_db_message
 from aegis.intake.outbox import record_message
@@ -529,7 +530,7 @@ class ClientPortal:
         row = self.session.execute(self._invoice_stmt().where(Invoice.invoice_id == invoice_id)).first()
         if row is None:
             raise InvoiceNotFound
-        return self._row(row, as_of or date.today())
+        return self._row(row, as_of or firm_today(self.session, self.firm_id))
 
     # --- activity ---
 
@@ -560,7 +561,7 @@ class ClientPortal:
         stmt = self._invoice_stmt().order_by(
             Invoice.invoice_date.desc(), Invoice.invoice_number.desc(), Invoice.invoice_id
         )
-        day = as_of or date.today()
+        day = as_of or firm_today(self.session, self.firm_id)
         rows = [self._row(row, day) for row in self.session.execute(stmt)]
         if wanted == "ALL":
             return rows

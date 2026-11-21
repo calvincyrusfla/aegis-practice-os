@@ -17,6 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from aegis import periods
+from aegis.core.firm_time import firm_today
 from aegis.models.platform import AccountingPeriod, User
 from aegis.web.session import CurrentUser, DbSession, app_settings
 
@@ -57,7 +58,7 @@ def _names(session: Session, user_ids: set[UUID | None]) -> dict[UUID, str]:
 
 @router.get("")
 def list_periods(session: DbSession, user: CurrentUser, year: int | None = None) -> list[dict[str, Any]]:
-    chosen = year if year is not None else date.today().year
+    chosen = year if year is not None else firm_today(session, user.firm_id).year
     rows = {
         row.period_start.month: row
         for row in session.scalars(
