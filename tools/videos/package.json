@@ -1,0 +1,14 @@
+{
+  "name": "aegis-videos",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Narrated tutorial videos for the Aegis demo edition.",
+  "type": "module",
+  "scripts": {
+    "render": "node render.mjs",
+    "test": "node --test test/compose.test.mjs"
+  },
+  "dependencies": {
+    "playwright": "1.49.1"
+  }
+}
